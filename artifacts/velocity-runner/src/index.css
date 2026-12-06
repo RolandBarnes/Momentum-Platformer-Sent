@@ -714,3 +714,213 @@ button:focus-visible { outline: 3px solid #e27653; outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* STARLETTER EXPRESS — shoujo arcade palette, inked edges, candy-paper finish */
+body {
+  background: #f5e9f2;
+  color: #443252;
+}
+.runner-shell {
+  --ink: #443252;
+  --soft-ink: #826d89;
+  --coral: #e65393;
+  --mint: #71b8b1;
+  min-height: 100dvh;
+  padding: clamp(14px, 3vw, 34px);
+  color: #443252;
+  background:
+    radial-gradient(ellipse at 12% 11%, rgba(255,255,255,.78), transparent 25%),
+    radial-gradient(ellipse at 92% 80%, rgba(251,191,218,.38), transparent 35%),
+    repeating-linear-gradient(135deg, rgba(255,255,255,.24) 0 1px, transparent 1px 11px),
+    #f5e9f2;
+}
+.topbar { margin-bottom: 17px; }
+.brand-lockup { gap: 13px; }
+.brand-mark {
+  width: 42px;
+  height: 42px;
+  color: #fff9fc;
+  background: #e65393;
+  border: 2px solid #443252;
+  border-radius: 50% 50% 50% 10%;
+  box-shadow: 3px 3px 0 #443252;
+  font-size: 23px;
+  letter-spacing: 0;
+  transform: rotate(-9deg);
+}
+.brand-name {
+  color: #443252;
+  font-family: var(--app-font-sans);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+.brand-kicker {
+  margin-top: 3px;
+  color: #a45182;
+  font-size: 9px;
+  letter-spacing: .15em;
+}
+.top-note { color: #826d89; }
+.live-dot {
+  background: #e65393;
+  box-shadow: 0 0 0 4px rgba(230,83,147,.14);
+}
+.game-shell {
+  background: #dcb5dc;
+  border: 2px solid #443252;
+  border-radius: 8px 24px 8px 24px;
+  box-shadow: 8px 8px 0 rgba(68,50,82,.19), 0 0 0 5px rgba(255,255,255,.64);
+}
+.game-canvas {
+  background: #d9badf;
+  image-rendering: auto;
+}
+.game-vignette {
+  background:
+    linear-gradient(180deg, rgba(77,49,100,.12), transparent 18%, transparent 84%, rgba(82,47,85,.16)),
+    linear-gradient(90deg, rgba(255,232,245,.12), transparent 25%, transparent 75%, rgba(255,232,245,.12));
+}
+.hud-chip {
+  color: #fff8fc;
+  background: rgba(67,48,82,.91);
+  border: 1px solid rgba(255,240,248,.57);
+  border-radius: 4px 12px 4px 12px;
+  box-shadow: 3px 3px 0 rgba(230,83,147,.6);
+  backdrop-filter: blur(7px);
+}
+.hud-label { color: #efb9d7; }
+.hud-value { font-family: var(--app-font-mono); }
+.hud-value small { color: #ffe98f; }
+.pause-button {
+  color: #fff8fc;
+  background: rgba(67,48,82,.93);
+  border: 1px solid #fff0f8;
+  border-radius: 50%;
+  box-shadow: 3px 3px 0 rgba(230,83,147,.6);
+}
+.pause-button:hover { background: #e65393; }
+.run-progress { height: 7px; background: rgba(68,50,82,.4); }
+.run-progress-fill {
+  background: linear-gradient(90deg, #f06aa5, #ffe78d, #a7e6df);
+  box-shadow: 0 0 9px rgba(255,246,202,.8);
+}
+.state-screen {
+  background:
+    radial-gradient(ellipse at 17% 50%, rgba(62,41,88,.83), rgba(62,41,88,.57) 55%, rgba(62,41,88,.17));
+  animation: screen-enter .28s ease both;
+}
+.state-card {
+  position: relative;
+  overflow: hidden;
+  width: min(100%, 430px);
+  padding: clamp(24px, 4vw, 39px);
+  color: #443252;
+  background:
+    radial-gradient(circle at 95% 5%, rgba(247,179,213,.45), transparent 30%),
+    linear-gradient(135deg, rgba(255,252,250,.99), rgba(255,241,248,.98));
+  border: 2px solid #443252;
+  border-radius: 7px 23px 7px 23px;
+  box-shadow: 7px 7px 0 #e65393, 12px 12px 0 rgba(68,50,82,.3);
+  animation: card-arrive .38s cubic-bezier(.2,.8,.2,1) both;
+}
+.state-card::before {
+  content: "✦";
+  position: absolute;
+  top: 14px;
+  right: 20px;
+  color: #e65393;
+  font-family: Georgia, serif;
+  font-size: 27px;
+  opacity: .78;
+  animation: shimmer 2.8s ease-in-out infinite;
+}
+.state-eyebrow {
+  color: #bd4381;
+  font-weight: 500;
+  letter-spacing: .15em;
+}
+.state-eyebrow::before { width: 23px; height: 2px; }
+.state-title {
+  color: #443252;
+  font-size: clamp(39px, 5.7vw, 56px);
+  line-height: .91;
+  letter-spacing: -.075em;
+  text-shadow: 2px 2px 0 rgba(255,255,255,.9);
+}
+.state-copy {
+  max-width: 345px;
+  margin: 16px 0 21px;
+  color: #806985;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.key-legend { gap: 7px; }
+.keycap {
+  color: #644a70;
+  background: #f8e4f0;
+  border: 1px solid #e9bfd7;
+  border-radius: 3px 8px 3px 8px;
+  font-weight: 500;
+}
+.primary-action {
+  color: #fff9fc;
+  background: #e65393;
+  border: 1px solid #443252;
+  border-radius: 4px 13px 4px 13px;
+  box-shadow: 0 4px 0 #a93670;
+  letter-spacing: .035em;
+}
+.primary-action:hover {
+  background: #d94487;
+  box-shadow: 0 6px 0 #a93670;
+}
+.primary-action:active { box-shadow: 0 2px 0 #a93670; }
+.action-arrow { font-size: 22px; }
+.quiet-action {
+  color: #684d73;
+  background: #fff8fc;
+  border: 1px solid #dcb8d0;
+  border-radius: 4px 10px 4px 10px;
+}
+.quiet-action:hover { background: #fae2f0; }
+.record-strip {
+  color: #8a7190;
+  border-color: #ead3e1;
+  font-size: 9px;
+}
+.record-strip strong { color: #493653; }
+.record-divider { background: #e2c9dc; }
+.win-stamp {
+  color: #398f8b;
+  font-weight: 600;
+}
+.below-game {
+  color: #876c8b;
+  letter-spacing: .09em;
+}
+.route-mark { color: #e65393; font-size: 17px; }
+.touch-button {
+  color: #fff8fc;
+  background: #604675;
+  border: 1px solid rgba(255,255,255,.74);
+  border-radius: 11px 16px 11px 16px;
+  box-shadow: 0 3px 0 #392b4f;
+}
+.touch-button:active, .touch-button.is-held {
+  color: #493653;
+  background: #ffe58f;
+  box-shadow: 0 1px 0 #392b4f;
+}
+.mobile-help { color: #9b7899; }
+@keyframes shimmer {
+  0%, 100% { opacity: .56; transform: rotate(-7deg) scale(.92); }
+  50% { opacity: 1; transform: rotate(7deg) scale(1.08); }
+}
+@media (max-width: 680px) {
+  .runner-shell { padding: 12px 10px 18px; }
+  .game-shell { border-radius: 7px 17px 7px 17px; box-shadow: 5px 5px 0 rgba(68,50,82,.19), 0 0 0 3px rgba(255,255,255,.64); }
+  .state-card { border-radius: 5px 17px 5px 17px; box-shadow: 5px 5px 0 #e65393, 9px 9px 0 rgba(68,50,82,.28); }
+  .state-title { font-size: clamp(36px, 11vw, 49px); }
+  .hud-chip { border-radius: 4px 9px 4px 9px; }
+}

@@ -1,0 +1,1042 @@
+import './_group.css';
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+
+type RunStatus = 'ready' | 'playing' | 'paused' | 'won';
+type Inputs = { left: boolean; right: boolean; jump: boolean; roll: boolean };
+type RecordData = { bestTime: number | null; bestScore: number };
+type Platform = { start: number; end: number; top: number };
+type Coin = { x: number; y: number; taken: boolean };
+
+const WIDTH = 1000;
+const HEIGHT = 560;
+const FINISH_X = 4830;
+const STORAGE_KEY = 'velocity-runner-record-v1';
+const platforms: Platform[] = [
+  { start: 0, end: 760, top: 438 },
+  { start: 850, end: 1480, top: 438 },
+  { start: 1570, end: 2190, top: 438 },
+  { start: 2290, end: 3010, top: 420 },
+  { start: 3110, end: 3880, top: 438 },
+  { start: 3980, end: 5050, top: 438 },
+];
+const coinLocations: [number, number][] = [
+  [260, 382], [320, 365], [380, 382], [568, 360], [628, 342], [688, 360],
+  [935, 380], [995, 350], [1055, 324], [1115, 350], [1175, 380],
+  [1338, 355], [1398, 337], [1458, 355], [1648, 380], [1708, 347],
+  [1768, 325], [1828, 347], [1888, 380], [2055, 365], [2115, 347],
+  [2360, 362], [2420, 338], [2480, 315], [2540, 338], [2600, 362],
+  [2790, 352], [2850, 328], [2910, 352], [3190, 380], [3250, 348],
+  [3310, 326], [3370, 348], [3430, 380], [3600, 356], [3660, 338],
+  [3720, 356], [4070, 380], [4130, 354], [4190, 332], [4250, 354],
+  [4310, 380], [4490, 358], [4550, 338], [4610, 358],
+];
+const spikes = [625, 1360, 2040, 2860, 3470, 4260];
+const springPads = [1120, 3230];
+const rampZones = [1835, 3740];
+
+type GameState = {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  onGround: boolean;
+  rolling: boolean;
+  rollCooldown: number;
+  jumpQueued: boolean;
+  elapsed: number;
+  score: number;
+  coins: Coin[];
+  camera: number;
+  checkpoint: number;
+  invulnerable: number;
+  particles: { x: number; y: number; life: number; color: string }[];
+  lastFrame: number;
+};
+
+function createGame(): GameState {
+  return {
+    x: 92, y: 438 - 42, vx: 0, vy: 0, onGround: true, rolling: false,
+    rollCooldown: 0, jumpQueued: false, elapsed: 0, score: 0,
+    coins: coinLocations.map(([x, y]) => ({ x, y, taken: false })),
+    camera: 0, checkpoint: 92, invulnerable: 0, particles: [], lastFrame: 0,
+  };
+}
+
+function readRecord(): RecordData {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (!saved) return { bestTime: null, bestScore: 0 };
+    const parsed = JSON.parse(saved) as Partial<RecordData>;
+    return {
+      bestTime: typeof parsed.bestTime === 'number' ? parsed.bestTime : null,
+      bestScore: typeof parsed.bestScore === 'number' ? parsed.bestScore : 0,
+    };
+  } catch {
+    return { bestTime: null, bestScore: 0 };
+  }
+}
+
+function formatTime(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const remainder = Math.floor(seconds % 60);
+  const tenths = Math.floor((seconds % 1) * 10);
+  return `${String(minutes).padStart(2, '0')}:${String(remainder).padStart(2, '0')}.${tenths}`;
+}
+
+function roundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+}
+
+function drawCloud(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, alpha: number) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = '#fff8fb';
+  ctx.beginPath();
+  ctx.ellipse(x, y, 38 * scale, 12 * scale, 0, 0, Math.PI * 2);
+  ctx.ellipse(x + 22 * scale, y - 8 * scale, 23 * scale, 16 * scale, 0, 0, Math.PI * 2);
+  ctx.ellipse(x + 48 * scale, y, 34 * scale, 11 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(194, 116, 166, .48)';
+  ctx.lineWidth = 1.5 * scale;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawWorld(ctx: CanvasRenderingContext2D, game: GameState, now: number, status: RunStatus) {
+  const camera = game.camera;
+  const sky = ctx.createLinearGradient(0, 0, 0, HEIGHT);
+  sky.addColorStop(0, '#8ec9df');
+  sky.addColorStop(.48, '#d9b9e2');
+  sky.addColorStop(1, '#ffc6cf');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+  ctx.fillStyle = 'rgba(255, 248, 206, .9)';
+  ctx.beginPath();
+  ctx.arc(794 - camera * .06, 108, 42, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 249, 221, .7)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(794 - camera * .06, 108, 54 + Math.sin(now * .0015) * 2, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255, 248, 215, .24)';
+  ctx.beginPath();
+  ctx.arc(794 - camera * .06, 108, 60, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Tiny four-point shoujo glints drift through the high air.
+  for (let i = 0; i < 17; i += 1) {
+    const sx = ((i * 149 - camera * .11) % 1180 + 1180) % 1180 - 90;
+    const sy = 35 + ((i * 61) % 210);
+    const size = 2 + (i % 3) + Math.sin(now * .003 + i) * .7;
+    ctx.globalAlpha = .4 + (Math.sin(now * .002 + i * 2) + 1) * .2;
+    ctx.fillStyle = i % 3 === 0 ? '#fff5c9' : '#fff9ff';
+    ctx.beginPath();
+    ctx.moveTo(sx, sy - size * 2);
+    ctx.lineTo(sx + size * .48, sy - size * .48);
+    ctx.lineTo(sx + size * 2, sy);
+    ctx.lineTo(sx + size * .48, sy + size * .48);
+    ctx.lineTo(sx, sy + size * 2);
+    ctx.lineTo(sx - size * .48, sy + size * .48);
+    ctx.lineTo(sx - size * 2, sy);
+    ctx.lineTo(sx - size * .48, sy - size * .48);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  for (let i = 0; i < 7; i += 1) {
+    const x = ((i * 217 - camera * .18) % 1420 + 1420) % 1420 - 160;
+    drawCloud(ctx, x, 105 + (i % 3) * 47, .72 + (i % 2) * .27, .66);
+  }
+
+  ctx.fillStyle = '#b78bc1';
+  ctx.beginPath();
+  ctx.moveTo(0, 393);
+  for (let x = -30; x <= WIDTH + 50; x += 110) {
+    const world = x + camera * .32;
+    ctx.lineTo(x, 354 + Math.sin(world * .006) * 28 + Math.sin(world * .012) * 12);
+  }
+  ctx.lineTo(WIDTH, HEIGHT);
+  ctx.lineTo(0, HEIGHT);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#d69bb8';
+  ctx.beginPath();
+  ctx.moveTo(0, 408);
+  for (let x = -20; x <= WIDTH + 40; x += 95) {
+    const world = x + camera * .48;
+    ctx.lineTo(x, 392 + Math.sin(world * .009) * 16);
+  }
+  ctx.lineTo(WIDTH, HEIGHT);
+  ctx.lineTo(0, HEIGHT);
+  ctx.closePath();
+  ctx.fill();
+
+  // Floating garden-islands and tiny rooftop silhouettes drift behind the route.
+  for (let i = 0; i < 5; i += 1) {
+    const base = i * 285 + 115;
+    const sx = ((base - camera * .25) % 1530 + 1530) % 1530 - 250;
+    const sy = 290 + (i % 3) * 35;
+    ctx.fillStyle = '#765f91';
+    ctx.beginPath();
+    ctx.moveTo(sx - 65, sy);
+    ctx.quadraticCurveTo(sx, sy - 35, sx + 70, sy);
+    ctx.lineTo(sx + 44, sy + 26);
+    ctx.lineTo(sx + 24, sy + 63);
+    ctx.lineTo(sx - 8, sy + 47);
+    ctx.lineTo(sx - 37, sy + 59);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#f6d8ef';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#ffdbeb';
+    ctx.fillRect(sx - 19, sy + 18, 6, 13);
+    ctx.fillRect(sx + 23, sy + 11, 5, 16);
+    ctx.fillStyle = '#f9a6c8';
+    ctx.beginPath();
+    ctx.arc(sx - 27, sy - 8, 5, 0, Math.PI * 2);
+    ctx.arc(sx + 34, sy - 13, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  for (const platform of platforms) {
+    const x = platform.start - camera;
+    const width = platform.end - platform.start;
+    if (x > WIDTH + 40 || x + width < -40) continue;
+    ctx.fillStyle = '#67517f';
+    ctx.beginPath();
+    ctx.moveTo(x, platform.top);
+    ctx.lineTo(x + width, platform.top);
+    ctx.lineTo(x + width - 22, platform.top + 47);
+    ctx.lineTo(x + width - 66, platform.top + 63);
+    ctx.lineTo(x + 58, platform.top + 50);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#392f59';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#9b70a2';
+    ctx.fillRect(x, platform.top + 8, width, 18);
+    ctx.fillStyle = '#f5b4d0';
+    ctx.fillRect(x, platform.top, width, 10);
+    ctx.fillStyle = '#fff1f7';
+    ctx.fillRect(x, platform.top, width, 2);
+    for (let tile = 0; tile < Math.ceil(width / 76); tile += 1) {
+      const tx = x + tile * 76 + 17;
+      ctx.fillStyle = 'rgba(55, 38, 81, .3)';
+      ctx.fillRect(tx, platform.top + 29 + (tile % 2) * 8, 13, 3);
+    }
+    // Jewel flowers and wind-swept leaves make every platform feel enchanted.
+    for (let tuft = 0; tuft < Math.ceil(width / 210); tuft += 1) {
+      const tx = x + tuft * 210 + 64;
+      ctx.strokeStyle = '#5d9d87';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(tx, platform.top + 1);
+      ctx.quadraticCurveTo(tx - 5, platform.top - 10, tx - 9, platform.top - 12);
+      ctx.moveTo(tx + 2, platform.top + 1);
+      ctx.quadraticCurveTo(tx + 8, platform.top - 8, tx + 10, platform.top - 10);
+      ctx.stroke();
+      ctx.fillStyle = '#ffeff7';
+      ctx.beginPath();
+      ctx.arc(tx + 1, platform.top - 13, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  for (const xWorld of rampZones) {
+    const x = xWorld - camera;
+    if (x < -130 || x > WIDTH + 30) continue;
+    const platform = platforms.find((item) => xWorld >= item.start && xWorld < item.end);
+    if (!platform) continue;
+    const ground = platform.top;
+    ctx.fillStyle = '#e55d92';
+    ctx.beginPath();
+    ctx.moveTo(x, ground);
+    ctx.lineTo(x + 125, ground - 53);
+    ctx.lineTo(x + 125, ground);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffcf69';
+    ctx.beginPath();
+    ctx.moveTo(x + 12, ground - 5);
+    ctx.lineTo(x + 111, ground - 46);
+    ctx.lineTo(x + 111, ground - 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#fff4fb';
+    ctx.font = 'bold 10px "DM Mono", monospace';
+    ctx.fillText('UP!', x + 48, ground - 19);
+  }
+
+  for (const xWorld of springPads) {
+    const x = xWorld - camera;
+    if (x < -40 || x > WIDTH + 40) continue;
+    const platform = platforms.find((item) => xWorld >= item.start && xWorld < item.end);
+    const ground = platform?.top ?? 438;
+    ctx.fillStyle = '#e64f91';
+    roundedRect(ctx, x - 20, ground - 12, 42, 11, 5);
+    ctx.fill();
+    ctx.fillStyle = '#fff0a5';
+    ctx.fillRect(x - 15, ground - 9, 31, 3);
+    ctx.strokeStyle = '#fff4fc';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x - 9, ground - 17);
+    ctx.lineTo(x - 5, ground - 21);
+    ctx.lineTo(x, ground - 17);
+    ctx.lineTo(x + 5, ground - 21);
+    ctx.lineTo(x + 9, ground - 17);
+    ctx.stroke();
+  }
+
+  for (const xWorld of spikes) {
+    const x = xWorld - camera;
+    if (x < -30 || x > WIDTH + 30) continue;
+    const platform = platforms.find((item) => xWorld >= item.start && xWorld < item.end);
+    const ground = platform?.top ?? 438;
+    ctx.fillStyle = '#bf477f';
+    ctx.beginPath();
+    ctx.moveTo(x - 17, ground);
+    ctx.lineTo(x - 7, ground - 24);
+    ctx.lineTo(x + 1, ground);
+    ctx.lineTo(x + 10, ground - 20);
+    ctx.lineTo(x + 20, ground);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#f3a0ca';
+    ctx.beginPath();
+    ctx.moveTo(x - 7, ground - 24);
+    ctx.lineTo(x - 1, ground - 7);
+    ctx.lineTo(x - 5, ground - 7);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  for (let i = 0; i < game.coins.length; i += 1) {
+    const coin = game.coins[i];
+    if (coin.taken) continue;
+    const x = coin.x - camera;
+    if (x < -20 || x > WIDTH + 20) continue;
+    const pulse = Math.sin(now * .005 + i * .7) * 2;
+    ctx.fillStyle = 'rgba(255, 240, 162, .3)';
+    ctx.beginPath();
+    ctx.arc(x, coin.y + pulse, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#fff0a5';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x, coin.y - 11 + pulse);
+    ctx.lineTo(x + 9, coin.y + pulse);
+    ctx.lineTo(x, coin.y + 11 + pulse);
+    ctx.lineTo(x - 9, coin.y + pulse);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fillStyle = '#fff9d7';
+    ctx.beginPath();
+    ctx.arc(x, coin.y + pulse, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Small route signposts, one at each landing after a gap.
+  for (const xWorld of [850, 1570, 2290, 3110, 3980]) {
+    const x = xWorld - camera;
+    if (x < -25 || x > WIDTH + 25) continue;
+    const platform = platforms.find((item) => item.start === xWorld);
+    const ground = platform?.top ?? 438;
+    ctx.fillStyle = '#51416f';
+    ctx.fillRect(x, ground - 53, 4, 53);
+    ctx.fillStyle = '#fff0a5';
+    ctx.beginPath();
+    ctx.moveTo(x + 4, ground - 51);
+    ctx.lineTo(x + 29, ground - 44);
+    ctx.lineTo(x + 4, ground - 36);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  const finishScreenX = FINISH_X - camera;
+  if (finishScreenX > -45 && finishScreenX < WIDTH + 45) {
+    const finishPlatform = platforms[platforms.length - 1];
+    const ground = finishPlatform.top;
+    ctx.fillStyle = '#51416f';
+    ctx.fillRect(finishScreenX, ground - 137, 7, 137);
+    ctx.fillRect(finishScreenX + 31, ground - 137, 7, 137);
+    ctx.fillStyle = '#fff0a5';
+    ctx.fillRect(finishScreenX + 6, ground - 132, 25, 7);
+    ctx.fillStyle = '#e65393';
+    ctx.fillRect(finishScreenX + 6, ground - 125, 25, 27);
+    ctx.fillStyle = '#fff4fb';
+    ctx.font = 'bold 10px "DM Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('ARRIVAL', finishScreenX + 18, ground - 108);
+    ctx.textAlign = 'left';
+    for (let row = 0; row < 4; row += 1) {
+      for (let col = 0; col < 3; col += 1) {
+        ctx.fillStyle = (row + col) % 2 === 0 ? '#fff4fb' : '#51416f';
+        ctx.fillRect(finishScreenX + 7 + col * 8, ground - 88 + row * 8, 8, 8);
+      }
+    }
+  }
+
+  for (const particle of game.particles) {
+    const x = particle.x - camera;
+    ctx.globalAlpha = Math.max(0, particle.life);
+    ctx.fillStyle = particle.color;
+    ctx.beginPath();
+    ctx.save();
+    ctx.translate(x, particle.y);
+    ctx.rotate(particle.life * 8);
+    ctx.moveTo(0, -4 - particle.life * 2);
+    ctx.lineTo(2, -1);
+    ctx.lineTo(5 + particle.life * 2, 0);
+    ctx.lineTo(2, 1);
+    ctx.lineTo(0, 4 + particle.life * 2);
+    ctx.lineTo(-2, 1);
+    ctx.lineTo(-5 - particle.life * 2, 0);
+    ctx.lineTo(-2, -1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+
+  const playerX = game.x - camera;
+  const playerY = game.y;
+  drawCourier(ctx, playerX, playerY, game, now, status);
+}
+
+function drawCourier(ctx: CanvasRenderingContext2D, x: number, y: number, game: GameState, now: number, status: RunStatus) {
+  const running = Math.abs(game.vx) > .35;
+  const rolling = game.rolling;
+  const bob = game.onGround && running && !rolling ? Math.sin(now * .025) * 2 : 0;
+  ctx.save();
+  ctx.translate(x, y + bob);
+  if (game.vx < -.1) ctx.scale(-1, 1);
+  if (rolling) {
+    ctx.rotate(Math.sin(now * .03) * .32);
+    ctx.fillStyle = '#ee5e9c';
+    ctx.beginPath();
+    ctx.ellipse(0, 22, 19, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#3c315d';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#fff0a5';
+    ctx.beginPath();
+    ctx.arc(8, 18, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#43345f';
+    roundedRect(ctx, -17, 27, 15, 5, 2);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+
+  const limb = running && game.onGround ? Math.sin(now * .032) * 7 : 0;
+  // Long twin ribbons trail behind the original sky courier.
+  ctx.fillStyle = '#f5a2ca';
+  ctx.beginPath();
+  ctx.moveTo(-7, 0);
+  ctx.quadraticCurveTo(-18 - Math.min(12, Math.abs(game.vx)), -5, -33 - Math.sin(now * .017) * 5, 0);
+  ctx.lineTo(-18, 7);
+  ctx.lineTo(-10, 6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#6c3c70';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.fillStyle = '#a9e5e5';
+  ctx.beginPath();
+  ctx.moveTo(-7, 4);
+  ctx.quadraticCurveTo(-20, 13, -31 - Math.sin(now * .014) * 4, 19);
+  ctx.lineTo(-17, 12);
+  ctx.closePath();
+  ctx.fill();
+  // backpack
+  ctx.fillStyle = '#8b5a9d';
+  roundedRect(ctx, -14, 6, 12, 17, 4);
+  ctx.fill();
+  ctx.strokeStyle = '#392d58';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.fillStyle = '#ffdf79';
+  roundedRect(ctx, -12, 9, 7, 5, 2);
+  ctx.fill();
+  // shoes
+  ctx.fillStyle = '#43345f';
+  roundedRect(ctx, -9 + limb * .5, 34, 13, 7, 3);
+  ctx.fill();
+  roundedRect(ctx, 3 - limb * .5, 34, 13, 7, 3);
+  ctx.fill();
+  ctx.fillStyle = '#ffdf79';
+  ctx.fillRect(-7 + limb * .5, 38, 9, 2);
+  ctx.fillRect(5 - limb * .5, 38, 9, 2);
+  // legs
+  ctx.strokeStyle = '#43345f';
+  ctx.lineWidth = 6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-4, 26);
+  ctx.lineTo(-5 + limb, 35);
+  ctx.moveTo(6, 26);
+  ctx.lineTo(7 - limb, 35);
+  ctx.stroke();
+  // Cropped sailor-collar jacket, pleated skirt, and crisp inked silhouette.
+  ctx.fillStyle = '#fff2f8';
+  ctx.beginPath();
+  ctx.moveTo(-10, 11);
+  ctx.lineTo(10, 11);
+  ctx.lineTo(9, 24);
+  ctx.lineTo(0, 30);
+  ctx.lineTo(-9, 24);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#43345f';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = '#e64f91';
+  ctx.beginPath();
+  ctx.moveTo(-8, 12);
+  ctx.lineTo(0, 18);
+  ctx.lineTo(8, 12);
+  ctx.lineTo(8, 21);
+  ctx.lineTo(0, 25);
+  ctx.lineTo(-8, 21);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#fff0a5';
+  ctx.beginPath();
+  ctx.arc(0, 20, 2.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#f16a9f';
+  ctx.beginPath();
+  ctx.moveTo(-8, 25);
+  ctx.lineTo(8, 25);
+  ctx.lineTo(12, 31);
+  ctx.lineTo(-11, 31);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#43345f';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.strokeStyle = '#fff1f7';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(-4, 27);
+  ctx.lineTo(-5, 30);
+  ctx.moveTo(1, 27);
+  ctx.lineTo(1, 30);
+  ctx.moveTo(6, 27);
+  ctx.lineTo(7, 30);
+  ctx.stroke();
+  // arms and hands
+  ctx.strokeStyle = '#fff2f8';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(-8, 14);
+  ctx.lineTo(-12 - limb * .45, 22);
+  ctx.moveTo(8, 14);
+  ctx.lineTo(12 + limb * .45, 21);
+  ctx.stroke();
+  ctx.fillStyle = '#ffd6c4';
+  ctx.beginPath();
+  ctx.arc(-12 - limb * .45, 23, 3, 0, Math.PI * 2);
+  ctx.arc(12 + limb * .45, 22, 3, 0, Math.PI * 2);
+  ctx.fill();
+  // head and swept cap
+  ctx.fillStyle = '#ffd6c4';
+  ctx.beginPath();
+  ctx.arc(0, 4, 11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#43345f';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  // Short, dark plum bob with two graphic side locks.
+  ctx.fillStyle = '#493452';
+  ctx.beginPath();
+  ctx.ellipse(0, -1, 13, 8, -.12, Math.PI, Math.PI * 2);
+  ctx.lineTo(13, 10);
+  ctx.lineTo(8, 7);
+  ctx.lineTo(4, 11);
+  ctx.lineTo(1, 7);
+  ctx.lineTo(-4, 11);
+  ctx.lineTo(-8, 7);
+  ctx.lineTo(-12, 10);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#302944';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.fillStyle = '#f59bc7';
+  ctx.beginPath();
+  ctx.moveTo(-11, -3);
+  ctx.lineTo(-17, -9);
+  ctx.lineTo(-9, -8);
+  ctx.lineTo(-5, -12);
+  ctx.lineTo(-2, -5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#493452';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = '#fff0a5';
+  ctx.beginPath();
+  ctx.arc(-8, -5, 2, 0, Math.PI * 2);
+  ctx.fill();
+  // Wide manga eye and tiny cheek hatch.
+  ctx.fillStyle = '#302944';
+  ctx.beginPath();
+  ctx.ellipse(5, 5, 2, 3, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#fff9fc';
+  ctx.beginPath();
+  ctx.arc(5.5, 4, .8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#e878a2';
+  ctx.fillRect(7, 9, 3, 1);
+  // motion streaks
+  if (Math.abs(game.vx) > 5.2 && status === 'playing') {
+    ctx.globalAlpha = .42;
+     ctx.strokeStyle = '#fff6fb';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 3; i += 1) {
+      ctx.beginPath();
+      ctx.moveTo(-17 - i * 7, 12 + i * 8);
+      ctx.lineTo(-28 - i * 10, 12 + i * 8);
+      ctx.stroke();
+    }
+  }
+  if (game.invulnerable > 0 && Math.floor(now / 90) % 2 === 0) ctx.globalAlpha = .4;
+  ctx.restore();
+}
+
+export function ShoujoDirection() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const gameRef = useRef<GameState>(createGame());
+  const inputRef = useRef<Inputs>({ left: false, right: false, jump: false, roll: false });
+  const statusRef = useRef<RunStatus>('ready');
+  const [status, setStatus] = useState<RunStatus>('ready');
+  const [hud, setHud] = useState({ time: 0, score: 0, coins: 0, speed: 0, progress: 0 });
+  const [record, setRecord] = useState<RecordData>(readRecord);
+
+  const changeStatus = useCallback((next: RunStatus) => {
+    statusRef.current = next;
+    setStatus(next);
+  }, []);
+
+  const startRun = useCallback(() => {
+    gameRef.current = createGame();
+    inputRef.current = { left: false, right: false, jump: false, roll: false };
+    setHud({ time: 0, score: 0, coins: 0, speed: 0, progress: 0 });
+    changeStatus('playing');
+  }, [changeStatus]);
+
+  const togglePause = useCallback(() => {
+    if (statusRef.current === 'playing') changeStatus('paused');
+    else if (statusRef.current === 'paused') changeStatus('playing');
+  }, [changeStatus]);
+
+  const setInput = useCallback((key: keyof Inputs, pressed: boolean) => {
+    const input = inputRef.current;
+    if (key === 'jump' && pressed && !input.jump) gameRef.current.jumpQueued = true;
+    input[key] = pressed;
+  }, []);
+
+  const finishRun = useCallback((finalGame: GameState) => {
+    setHud({
+      time: finalGame.elapsed,
+      score: finalGame.score,
+      coins: finalGame.coins.filter((coin) => coin.taken).length,
+      speed: Math.round(Math.abs(finalGame.vx) * 8),
+      progress: 100,
+    });
+    const nextRecord: RecordData = {
+      bestTime: record.bestTime === null ? finalGame.elapsed : Math.min(record.bestTime, finalGame.elapsed),
+      bestScore: Math.max(record.bestScore, finalGame.score),
+    };
+    setRecord(nextRecord);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextRecord));
+    } catch {
+      // The run still completes when storage is unavailable.
+    }
+    changeStatus('won');
+  }, [changeStatus, record.bestScore, record.bestTime]);
+  const finishRef = useRef(finishRun);
+  finishRef.current = finishRun;
+
+  useEffect(() => {
+    const keyMap: Record<string, keyof Inputs> = {
+      ArrowLeft: 'left', a: 'left', A: 'left',
+      ArrowRight: 'right', d: 'right', D: 'right',
+      ArrowUp: 'jump', w: 'jump', W: 'jump', ' ': 'jump',
+      Shift: 'roll', x: 'roll', X: 'roll',
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        togglePause();
+        return;
+      }
+      const mapped = keyMap[event.key];
+      if (!mapped) return;
+      event.preventDefault();
+      if (statusRef.current === 'ready' || statusRef.current === 'won') startRun();
+      if (statusRef.current === 'playing') setInput(mapped, true);
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      const mapped = keyMap[event.key];
+      if (mapped) {
+        event.preventDefault();
+        setInput(mapped, false);
+      }
+    };
+    const onBlur = () => { inputRef.current = { left: false, right: false, jump: false, roll: false }; };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [setInput, startRun, togglePause]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const context = canvas?.getContext('2d');
+    if (!canvas || !context) return;
+    let frameId = 0;
+    let lastHudAt = 0;
+    const render = (now: number) => {
+      const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+      const bounds = canvas.getBoundingClientRect();
+      const cssWidth = Math.max(320, bounds.width);
+      const cssHeight = Math.max(300, bounds.height);
+      if (canvas.width !== Math.round(cssWidth * pixelRatio) || canvas.height !== Math.round(cssHeight * pixelRatio)) {
+        canvas.width = Math.round(cssWidth * pixelRatio);
+        canvas.height = Math.round(cssHeight * pixelRatio);
+      }
+      context.setTransform(canvas.width / WIDTH, 0, 0, canvas.height / HEIGHT, 0, 0);
+      const game = gameRef.current;
+      const statusNow = statusRef.current;
+
+      if (statusNow === 'playing') {
+        const dt = game.lastFrame === 0 ? 1 : Math.min(2.5, (now - game.lastFrame) / 16.67);
+        game.lastFrame = now;
+        game.elapsed += dt / 60;
+        game.rollCooldown = Math.max(0, game.rollCooldown - dt);
+        game.invulnerable = Math.max(0, game.invulnerable - dt);
+        const inputs = inputRef.current;
+        const direction = Number(inputs.right) - Number(inputs.left);
+        const acceleration = game.onGround ? .48 : .29;
+        if (direction !== 0) {
+          game.vx += direction * acceleration * dt;
+          if (Math.sign(game.vx) !== direction && Math.abs(game.vx) > .5) game.vx += direction * acceleration * dt * .65;
+        } else if (game.onGround) {
+          game.vx *= Math.pow(.82, dt);
+        } else {
+          game.vx *= Math.pow(.995, dt);
+        }
+        const topSpeed = game.rolling ? 12.2 : 8.4;
+        game.vx = Math.max(-3.2, Math.min(topSpeed, game.vx));
+        if (inputs.roll && game.rollCooldown <= 0 && Math.abs(game.vx) > 1.4) {
+          game.rolling = true;
+          game.rollCooldown = 10;
+          game.vx = Math.min(12.2, Math.max(6.7, game.vx + (direction >= 0 ? 3.4 : -2.2)));
+          for (let i = 0; i < 7; i += 1) game.particles.push({ x: game.x - 10, y: game.y + 24 + Math.random() * 13, life: .8, color: i % 2 ? '#fff0a5' : '#ffd9ed' });
+        }
+        if (game.rolling && Math.abs(game.vx) < 3.2) game.rolling = false;
+
+        const playerHeight = game.rolling ? 25 : 42;
+        const playerWidth = game.rolling ? 34 : 25;
+        const previousBottom = game.y + playerHeight;
+        if (game.jumpQueued && game.onGround) {
+          game.vy = inputs.roll ? -13.6 : -12.7;
+          game.onGround = false;
+          game.rolling = false;
+          game.jumpQueued = false;
+        } else if (!inputs.jump) {
+          game.jumpQueued = false;
+        }
+        game.vy += .58 * dt;
+        game.vy = Math.min(14, game.vy);
+        game.x += game.vx * dt;
+        game.y += game.vy * dt;
+        game.x = Math.max(22, game.x);
+        game.onGround = false;
+        for (const platform of platforms) {
+          const overlapsX = game.x + playerWidth * .48 > platform.start && game.x - playerWidth * .48 < platform.end;
+          if (overlapsX && previousBottom <= platform.top + 3 && game.y + playerHeight >= platform.top && game.vy >= 0) {
+            game.y = platform.top - playerHeight;
+            game.vy = 0;
+            game.onGround = true;
+          }
+        }
+        if (game.onGround) {
+          const ramp = rampZones.find((rampX) => game.x > rampX && game.x < rampX + 100);
+          if (ramp && game.vx > 2.7) {
+            game.vy = -10.6;
+            game.vx = Math.min(11, game.vx + 1.4);
+            game.onGround = false;
+            game.rolling = false;
+          }
+        }
+        for (const springX of springPads) {
+          if (Math.abs(game.x - springX) < 27 && game.onGround && game.vx > .5) {
+            game.vy = -15.7;
+            game.vx = Math.min(10.5, game.vx + 1);
+            game.onGround = false;
+          }
+        }
+
+        if (game.invulnerable <= 0 && spikes.some((spike) => Math.abs(game.x - spike) < 21 && game.y + playerHeight > (platforms.find((item) => spike >= item.start && spike < item.end)?.top ?? 438) - 21)) {
+          game.x = Math.max(game.checkpoint, game.x - 85);
+          game.vx = 2.2;
+          game.vy = -7.5;
+          game.invulnerable = 75;
+          game.onGround = false;
+          game.rolling = false;
+          for (let i = 0; i < 9; i += 1) game.particles.push({ x: game.x, y: game.y + 18, life: .9, color: '#ec659d' });
+        }
+
+        for (const coin of game.coins) {
+          if (!coin.taken && Math.abs(game.x - coin.x) < 24 && Math.abs(game.y + 19 - coin.y) < 28) {
+            coin.taken = true;
+            game.score += 100;
+            for (let i = 0; i < 6; i += 1) game.particles.push({ x: coin.x, y: coin.y, life: 1, color: i % 2 ? '#ffe38a' : '#fff5fb' });
+          }
+        }
+        for (const checkpoint of [2290, 3980]) {
+          if (game.x > checkpoint + 20) game.checkpoint = checkpoint + 42;
+        }
+        game.particles = game.particles
+          .map((particle) => ({ ...particle, x: particle.x - (particle.x > game.x ? 1 : -1) * .2, y: particle.y - 1.1, life: particle.life - .025 * dt }))
+          .filter((particle) => particle.life > 0);
+        game.camera = Math.max(0, Math.min(FINISH_X - WIDTH + 260, game.x - 250));
+        if (game.y > HEIGHT + 90) {
+          game.x = game.checkpoint;
+          game.y = (platforms.find((platform) => game.checkpoint >= platform.start && game.checkpoint < platform.end)?.top ?? 438) - playerHeight - 3;
+          game.vx = 2.2;
+          game.vy = 0;
+          game.invulnerable = 65;
+        }
+        if (game.x >= FINISH_X) {
+          game.x = FINISH_X;
+          finishRef.current(game);
+        }
+        if (now - lastHudAt > 90) {
+          lastHudAt = now;
+          setHud({
+            time: game.elapsed,
+            score: game.score,
+            coins: game.coins.filter((coin) => coin.taken).length,
+            speed: Math.round(Math.abs(game.vx) * 8),
+            progress: Math.min(100, (game.x / FINISH_X) * 100),
+          });
+        }
+      } else {
+        game.lastFrame = 0;
+        game.camera = Math.max(0, Math.min(FINISH_X - WIDTH + 260, game.x - 250));
+      }
+      drawWorld(context, game, now, statusRef.current);
+      frameId = window.requestAnimationFrame(render);
+    };
+    frameId = window.requestAnimationFrame(render);
+    return () => window.cancelAnimationFrame(frameId);
+  }, []);
+
+  const setTouch = (input: keyof Inputs, pressed: boolean) => (event: ReactPointerEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    if (pressed) {
+      event.currentTarget.setPointerCapture(event.pointerId);
+      if (statusRef.current === 'ready' || statusRef.current === 'won') startRun();
+    }
+    setInput(input, pressed);
+  };
+
+  const bestTimeLabel = record.bestTime === null ? '—' : formatTime(record.bestTime);
+  const stateCopy = status === 'ready'
+    ? 'A pocket-sized courier, one long skyway, and a whole lot of momentum. Keep your line and catch the light.'
+    : status === 'paused'
+      ? 'The wind can wait. Your run is held exactly where you left it.'
+      : 'You made the whole crossing. The route is yours to run again.';
+
+  return (
+    <main className="runner-shell" data-testid="game-screen">
+      <div className="game-frame">
+        <header className="topbar">
+          <div className="brand-lockup" aria-label="Velocity Runner">
+              <div className="brand-mark" aria-hidden="true">✦</div>
+            <div>
+              <div className="brand-name">Starletter Express</div>
+              <div className="brand-kicker">SKYWAY COURIER · ROUTE 01</div>
+            </div>
+          </div>
+          <div className="top-note"><span className="live-dot" /> Delivering at starlight speed</div>
+        </header>
+
+        <section className="game-shell" aria-label="Playable skyway course">
+          <canvas
+            ref={canvasRef}
+            className="game-canvas"
+            data-testid="game-canvas"
+            aria-label="Side-scrolling platform game. Use arrows or A and D to move, Space or Up to jump, and Shift or X to roll."
+          />
+          <div className="game-vignette" />
+          <div className="hud" data-testid="game-hud">
+            <div className="hud-left">
+              <div className="hud-chip" data-testid="status-timer">
+                <span className="hud-label">Elapsed</span>
+                <span className="hud-value">{formatTime(hud.time)}</span>
+              </div>
+              <div className="hud-chip" data-testid="status-score">
+                <span className="hud-label">Parcel sparks</span>
+                <span className="hud-value">{String(hud.score).padStart(4, '0')} <small>× {hud.coins}</small></span>
+              </div>
+              <div className="hud-chip hud-speed" data-testid="status-speed">
+                <span className="hud-label">Pace</span>
+                <span className="hud-value">{hud.speed}<small> km/h</small></span>
+              </div>
+            </div>
+            <div className="hud-right">
+              {status !== 'ready' && (
+                <button
+                  type="button"
+                  className="pause-button"
+                  data-testid="button-pause"
+                  aria-label={status === 'paused' ? 'Resume run' : 'Pause run'}
+                  onClick={togglePause}
+                >
+                  <span className="pause-glyph">{status === 'paused' ? '▶' : 'Ⅱ'}</span>
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="run-progress" aria-label={`Route progress ${Math.round(hud.progress)} percent`}>
+            <div className="run-progress-fill" data-testid="progress-route" style={{ width: `${hud.progress}%` }} />
+          </div>
+
+          {(status === 'ready' || status === 'paused' || status === 'won') && (
+            <div className="state-screen" data-testid={`overlay-${status}`}>
+              <div className="state-card">
+                {status === 'won' ? (
+                  <>
+                    <p className="win-stamp">Crossing complete · parcel delivered</p>
+                    <h1 className="state-title">Made it<br />in a flash.</h1>
+                    <p className="state-copy">{stateCopy}</p>
+                    <div className="record-strip">
+                      <span>Run <strong>{formatTime(hud.time)}</strong></span>
+                      <span className="record-divider" />
+                      <span>Sparks <strong>{hud.score}</strong></span>
+                      <span className="record-divider" />
+                      <span>Best <strong>{bestTimeLabel}</strong></span>
+                    </div>
+                    <div style={{ height: 20 }} />
+                    <button type="button" className="primary-action" data-testid="button-retry" onClick={startRun}>
+                      <span>Run it again</span><span className="action-arrow" aria-hidden="true">↗</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p className="state-eyebrow">{status === 'paused' ? 'A breath between breezes' : 'A pocket skyway adventure'}</p>
+                    <h1 className="state-title">{status === 'paused' ? <>Hold that<br />moment.</> : <>Catch the<br />starlight.</>}</h1>
+                    <p className="state-copy">{stateCopy}</p>
+                    {status === 'ready' && (
+                      <div className="key-legend" aria-label="Keyboard controls">
+                        <span className="keycap">← / A</span>
+                        <span className="keycap">D / →</span>
+                        <span className="keycap">SPACE · JUMP</span>
+                        <span className="keycap">SHIFT · ROLL</span>
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      className="primary-action"
+                      data-testid={status === 'ready' ? 'button-start' : 'button-resume'}
+                      onClick={status === 'ready' ? startRun : togglePause}
+                    >
+                       <span>{status === 'ready' ? 'Deliver the letter' : 'Back in motion'}</span>
+                      <span className="action-arrow" aria-hidden="true">↗</span>
+                    </button>
+                    {status === 'paused' && (
+                      <div className="secondary-row">
+                        <button type="button" className="quiet-action" data-testid="button-restart-paused" onClick={startRun}>Restart route</button>
+                      </div>
+                    )}
+                    {status === 'ready' && (
+                      <div className="record-strip" data-testid="status-best-record">
+                        <span>Personal best <strong>{bestTimeLabel}</strong></span>
+                        <span className="record-divider" />
+                        <span>Top sparks <strong>{record.bestScore}</strong></span>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+        </section>
+
+        <div className="control-dock" aria-label="Touch game controls">
+          <div className="touch-cluster">
+            <button
+              type="button"
+              className={`touch-button ${inputRef.current.left ? 'is-held' : ''}`}
+              data-testid="touch-left"
+              aria-label="Move left"
+              onPointerDown={setTouch('left', true)}
+              onPointerUp={setTouch('left', false)}
+              onPointerCancel={setTouch('left', false)}
+              onLostPointerCapture={() => setInput('left', false)}
+            >←</button>
+            <button
+              type="button"
+              className={`touch-button ${inputRef.current.right ? 'is-held' : ''}`}
+              data-testid="touch-right"
+              aria-label="Move right"
+              onPointerDown={setTouch('right', true)}
+              onPointerUp={setTouch('right', false)}
+              onPointerCancel={setTouch('right', false)}
+              onLostPointerCapture={() => setInput('right', false)}
+            >→</button>
+          </div>
+          <div className="mobile-help">PRESS + HOLD TO MOVE</div>
+          <div className="touch-cluster">
+            <button
+              type="button"
+              className="touch-button wide"
+              data-testid="touch-roll"
+              aria-label="Roll and boost"
+              onPointerDown={setTouch('roll', true)}
+              onPointerUp={setTouch('roll', false)}
+              onPointerCancel={setTouch('roll', false)}
+              onLostPointerCapture={() => setInput('roll', false)}
+            >ROLL</button>
+            <button
+              type="button"
+              className="touch-button wide"
+              data-testid="touch-jump"
+              aria-label="Jump"
+              onPointerDown={setTouch('jump', true)}
+              onPointerUp={setTouch('jump', false)}
+              onPointerCancel={setTouch('jump', false)}
+              onLostPointerCapture={() => setInput('jump', false)}
+            >JUMP</button>
+          </div>
+        </div>
+
+        <footer className="below-game">
+          <div className="below-left"><span className="route-mark">↗</span><span>FAST LINE HOME, HEART IN THE SKY.</span></div>
+          <div className="below-right">ESC TO PAUSE <span aria-hidden="true">·</span> COLLECT SPARKS, FIND YOUR LINE</div>
+        </footer>
+      </div>
+    </main>
+  );
+}
+

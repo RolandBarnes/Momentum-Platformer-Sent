@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Velocity Runner"
+description = "An original fast-paced 2D platform game with momentum-based running, jumps, collectibles, and a colorful side-scrolling level."
+version = "1.0.0"
+id = "artifacts/velocity-runner"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 18924
+
+[services.development]
+run = "pnpm --filter @workspace/velocity-runner run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/velocity-runner", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/velocity-runner/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "18924"
+BASE_PATH = "/"

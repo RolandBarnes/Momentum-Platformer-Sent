@@ -14,7 +14,30 @@ export type HazardKind =
   | "laser"
   | "shadow";
 
-export type Platform = { start: number; end: number; top: number };
+export type Platform = { start: number; end: number; top: number; profile?: { x: number; y: number }[] };
+
+// Shared by collision, scenery, and objects so the visible track is always solid.
+export function terrainHeight(platform: Platform, x: number): number {
+  const points = platform.profile;
+  if (!points?.length) return platform.top;
+  const localX = Math.max(platform.start, Math.min(platform.end, x));
+  for (let i = 1; i < points.length; i += 1) {
+    const a = points[i - 1];
+    const b = points[i];
+    if (localX <= b.x) {
+      const t = (localX - a.x) / (b.x - a.x);
+      const eased = (1 - Math.cos(t * Math.PI)) / 2;
+      return a.y + (b.y - a.y) * eased;
+    }
+  }
+  return points[points.length - 1].y;
+}
+
+export function terrainSlope(platform: Platform, x: number): number {
+  const left = Math.max(platform.start, x - 2);
+  const right = Math.min(platform.end, x + 2);
+  return right > left ? (terrainHeight(platform, right) - terrainHeight(platform, left)) / (right - left) : 0;
+}
 export type Coin = { x: number; y: number; taken: boolean };
 export type Hazard = { x: number; kind: HazardKind };
 export type Particle = { x: number; y: number; life: number; color: string };
@@ -171,11 +194,22 @@ const levelSeeds: LevelSeed[] = [
 function buildPlatforms(seed: LevelSeed): Platform[] {
   let cursor = 0;
   return seed.lengths.map((length, index) => {
-    const platform = {
+    const platform: Platform = {
       start: cursor,
       end: cursor + length,
       top: seed.heights[index] ?? 438,
     };
+    const amplitude = 34 + seed.difficulty * 4;
+    const direction = index % 2 === 0 ? 1 : -1;
+    // Flat entrances/exits keep gap landings fair; broad curves fill the run.
+    platform.profile = [
+      { x: cursor, y: platform.top },
+      { x: cursor + length * .22, y: platform.top },
+      { x: cursor + length * .43, y: platform.top + amplitude * direction },
+      { x: cursor + length * .71, y: platform.top - amplitude * .7 * direction },
+      { x: cursor + length * .9, y: platform.top },
+      { x: cursor + length, y: platform.top },
+    ];
     cursor = platform.end + (seed.gaps[index] ?? 0);
     return platform;
   });
@@ -188,7 +222,7 @@ function buildCoins(platforms: Platform[], difficulty: number): [number, number]
     return Array.from({ length: count }, (_, index) => {
       const x = platform.start + 76 + index * step;
       const arc = [0, 18, 34, 18][(index + platformIndex) % 4];
-      return [x, platform.top - 53 - arc] as [number, number];
+      return [x, terrainHeight(platform, x) - 53 - arc] as [number, number];
     });
   });
 }
@@ -216,9 +250,7 @@ function buildLevel(seed: LevelSeed, number: number): LevelDefinition {
   const springPads = platforms
     .filter((_, index) => index > 0 && index % 3 === 1)
     .map((platform) => platform.start + Math.round((platform.end - platform.start) * 0.38));
-  const ramps = platforms
-    .filter((_, index) => index > 1 && index % 3 === 2)
-    .map((platform) => platform.start + Math.round((platform.end - platform.start) * 0.66));
+  const ramps: number[] = []; // The track itself now supplies rideable inclines.
 
   return {
     number,
@@ -252,7 +284,7 @@ export function createGame(levelIndex = 0, score = 0, elapsed = 0): GameState {
   return {
     levelIndex,
     x: spawnX,
-    y: level.platforms[0].top - PLAYER_HEIGHT,
+    y: terrainHeight(level.platforms[0], spawnX) - PLAYER_HEIGHT,
     vx: 0,
     vy: 0,
     onGround: true,

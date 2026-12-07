@@ -1,4 +1,4 @@
-import { LEVELS, type GameState, type LevelDefinition } from './game-data';
+import { LEVELS, terrainHeight, type Platform, type GameState, type LevelDefinition } from './game-data';
 
 const W = 1000;
 const H = 560;
@@ -246,17 +246,25 @@ function findPlatform(level: LevelDefinition, x: number) {
   return level.platforms.find((platform) => x >= platform.start - 4 && x <= platform.end + 4);
 }
 
-function drawPlatform(ctx: CanvasRenderingContext2D, start: number, end: number, top: number, camera: number, pal: Palette, theme: LevelDefinition['theme']) {
+function drawPlatform(ctx: CanvasRenderingContext2D, platform: Platform, camera: number, pal: Palette, theme: LevelDefinition['theme']) {
+  const { start, end } = platform;
   const x = screenX(start, camera);
   const width = end - start;
   if (x > W + 20 || x + width < -20) return;
-  block(ctx, x, top, width, 11, pal.top);
-  block(ctx, x, top + 11, width, 31, pal.side);
-  block(ctx, x, top, width, 4, pal.trim);
-  block(ctx, x, top + 42, width, 3, '#252d43');
+  for (let column = Math.max(0, Math.floor(-x / P)); column * P < width && x + column * P < W; column += 1) {
+    const worldX = start + column * P;
+    const top = terrainHeight(platform, worldX + P / 2);
+    const columnWidth = Math.min(P, end - worldX);
+    block(ctx, x + column * P, top, columnWidth, 11, pal.top);
+    block(ctx, x + column * P, top + 11, columnWidth, 49, pal.side);
+    block(ctx, x + column * P, top, columnWidth, P, pal.trim);
+    block(ctx, x + column * P, top + 60, columnWidth, P, '#252d43');
+  }
   const firstTile = Math.max(0, Math.floor((-x) / 62));
   for (let i = firstTile; x + i * 62 < W; i += 1) {
     const tx = x + i * 62 + 12;
+    if (tx + 25 > x + width) break;
+    const top = terrainHeight(platform, tx + camera);
     if (theme === 'city-night') {
       block(ctx, tx, top + 19, 17, 12, '#29324b');
       block(ctx, tx + 4, top + 22, 4, 5, '#ffd78a');
@@ -358,7 +366,7 @@ function drawCheckpoint(ctx: CanvasRenderingContext2D, xWorld: number, top: numb
 function drawFinish(ctx: CanvasRenderingContext2D, level: LevelDefinition, camera: number, pal: Palette) {
   const x = screenX(level.finishX, camera);
   if (x < -60 || x > W + 60) return;
-  const ground = level.platforms[level.platforms.length - 1].top;
+  const ground = terrainHeight(level.platforms[level.platforms.length - 1], level.finishX);
   block(ctx, x - 4, ground - 124, 8, 124, pal.trim);
   block(ctx, x + 44, ground - 124, 8, 124, pal.trim);
   block(ctx, x + 3, ground - 124, 42, 8, pal.accent);
@@ -495,7 +503,7 @@ export function drawGameScene(ctx: CanvasRenderingContext2D, game: GameState, no
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   drawBackdrop(ctx, level, game, now);
-  for (const platform of level.platforms) drawPlatform(ctx, platform.start, platform.end, platform.top, game.camera, pal, level.theme);
+  for (const platform of level.platforms) drawPlatform(ctx, platform, game.camera, pal, level.theme);
 
   for (const rampX of level.ramps) {
     const platform = findPlatform(level, rampX);
@@ -503,18 +511,18 @@ export function drawGameScene(ctx: CanvasRenderingContext2D, game: GameState, no
   }
   for (const springX of level.springPads) {
     const platform = findPlatform(level, springX);
-    if (platform) drawSpring(ctx, springX, platform.top, game.camera, pal);
+    if (platform) drawSpring(ctx, springX, terrainHeight(platform, springX), game.camera, pal);
   }
   for (const hazard of level.hazards) {
     const platform = findPlatform(level, hazard.x);
-    if (platform) drawHazard(ctx, hazard.x, hazard.kind, platform.top, game.camera, pal, now);
+    if (platform) drawHazard(ctx, hazard.x, hazard.kind, terrainHeight(platform, hazard.x), game.camera, pal, now);
   }
   for (const checkpointX of level.checkpoints) {
     const platform = findPlatform(level, checkpointX);
-    if (platform) drawCheckpoint(ctx, checkpointX, platform.top, game.camera, pal, Math.abs(game.checkpoint - checkpointX) < 40);
+    if (platform) drawCheckpoint(ctx, checkpointX, terrainHeight(platform, checkpointX), game.camera, pal, Math.abs(game.checkpoint - checkpointX) < 40);
   }
   const current = findPlatform(level, game.checkpoint);
-  if (current) drawCheckpoint(ctx, game.checkpoint, current.top, game.camera, pal, true);
+  if (current) drawCheckpoint(ctx, game.checkpoint, terrainHeight(current, game.checkpoint), game.camera, pal, true);
   drawFinish(ctx, level, game.camera, pal);
   drawCoins(ctx, game, pal, now);
   drawParticles(ctx, game);

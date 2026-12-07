@@ -5,6 +5,8 @@ import {
   PLAYER_HEIGHT,
   PLAYER_WIDTH,
   ROLL_HEIGHT,
+  terrainHeight,
+  terrainSlope,
   type GameState,
   type Platform,
 } from './game-data';
@@ -749,17 +751,23 @@ function App() {
         game.invulnerable = Math.max(0, game.invulnerable - dt);
         const inputs = inputRef.current;
         const wasHeight = game.rolling ? ROLL_HEIGHT : PLAYER_HEIGHT;
+        const previousX = game.x;
+        const groundPlatform = game.onGround
+          ? level.platforms.find(platform => game.x >= platform.start && game.x <= platform.end)
+          : undefined;
+        const slope = groundPlatform ? terrainSlope(groundPlatform, game.x) : 0;
         const direction = Number(inputs.right) - Number(inputs.left);
         const acceleration = game.onGround ? level.acceleration : level.acceleration * .62;
         if (direction !== 0) {
           game.vx += direction * acceleration * dt;
           if (Math.sign(game.vx) !== direction && Math.abs(game.vx) > .5) game.vx += direction * acceleration * dt * .65;
         } else if (game.onGround) {
-          game.vx *= Math.pow(.82, dt);
+          game.vx *= Math.pow(game.rolling ? .987 : .92, dt);
         } else {
           game.vx *= Math.pow(.995, dt);
         }
-        const topSpeed = level.speedLimit + (game.rolling ? 2.6 : 0);
+        if (groundPlatform) game.vx += slope * (game.rolling ? .95 : .52) * dt;
+        const topSpeed = level.speedLimit + (game.rolling ? 4 : 2);
         game.vx = Math.max(-3.2, Math.min(topSpeed, game.vx));
         if (inputs.roll && game.rollCooldown <= 0 && Math.abs(game.vx) > 1.4) {
           game.rolling = true;
@@ -777,7 +785,7 @@ function App() {
         const playerWidth = game.rolling ? PLAYER_WIDTH + 8 : PLAYER_WIDTH;
         const previousBottom = game.y + playerHeight;
         if (game.jumpQueued && game.onGround) {
-          game.vy = inputs.roll ? -(level.jumpPower + 1) : -level.jumpPower;
+          game.vy = -(level.jumpPower + (inputs.roll ? 1 : 0)) + Math.min(3, slope * game.vx * .65);
           game.onGround = false;
           if (game.rolling) {
             game.y -= PLAYER_HEIGHT - ROLL_HEIGHT;
@@ -788,6 +796,7 @@ function App() {
         } else if (!inputs.jump) {
           game.jumpQueued = false;
         }
+        const followingGround = game.onGround;
         game.vy += level.gravity * dt;
         game.vy = Math.min(14, game.vy);
         game.x += game.vx * dt;
@@ -796,19 +805,14 @@ function App() {
         game.onGround = false;
         for (const platform of level.platforms) {
           const overlapsX = game.x + playerWidth * .48 > platform.start && game.x - playerWidth * .48 < platform.end;
-          if (overlapsX && previousBottom <= platform.top + 3 && game.y + playerHeight >= platform.top && game.vy >= 0) {
-            game.y = platform.top - playerHeight;
+          const surface = terrainHeight(platform, game.x);
+          const previousSurface = terrainHeight(platform, previousX);
+          const riding = followingGround && platform === groundPlatform;
+          const landing = previousBottom <= previousSurface + 3 && game.y + playerHeight >= surface && game.vy >= 0;
+          if (overlapsX && (riding || landing)) {
+            game.y = surface - playerHeight;
             game.vy = 0;
             game.onGround = true;
-          }
-        }
-        if (game.onGround) {
-          const ramp = level.ramps.find((rampX) => game.x > rampX && game.x < rampX + 100);
-          if (ramp && game.vx > 2.7) {
-            game.vy = -10.6;
-            game.vx = Math.min(11, game.vx + 1.4);
-            game.onGround = false;
-            game.rolling = false;
           }
         }
         for (const springX of level.springPads) {
@@ -819,10 +823,12 @@ function App() {
           }
         }
 
-        if (game.invulnerable <= 0 && level.hazards.some((hazard) =>
-          Math.abs(game.x - hazard.x) < playerWidth * .75 &&
-          game.y + playerHeight > (level.platforms.find((item) => hazard.x >= item.start && hazard.x < item.end)?.top ?? 438) - 22
-        )) {
+        if (game.invulnerable <= 0 && level.hazards.some((hazard) => {
+          const platform = level.platforms.find(item => hazard.x >= item.start && hazard.x < item.end);
+          const ground = platform ? terrainHeight(platform, hazard.x) : 438;
+          return Math.abs(game.x - hazard.x) < playerWidth * .75 &&
+            game.y + playerHeight > ground - 22 && game.y < ground + 5;
+        })) {
           game.x = Math.max(game.checkpoint, game.x - 85);
           game.vx = 2.2;
           game.vy = -7.5;
@@ -848,7 +854,9 @@ function App() {
         game.camera = Math.max(0, Math.min(level.finishX - WIDTH + 260, game.x - 250));
         if (game.y > HEIGHT + 90) {
           game.x = game.checkpoint;
-          game.y = (level.platforms.find((platform) => game.checkpoint >= platform.start && game.checkpoint < platform.end)?.top ?? 438) - playerHeight - 3;
+          const respawnPlatform = level.platforms.find(platform => game.checkpoint >= platform.start && game.checkpoint < platform.end);
+          game.y = (respawnPlatform ? terrainHeight(respawnPlatform, game.checkpoint) : 438) - PLAYER_HEIGHT - 3;
+          game.rolling = false;
           game.vx = 2.2;
           game.vy = 0;
           game.invulnerable = 65;

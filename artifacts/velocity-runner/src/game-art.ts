@@ -23,6 +23,29 @@ function block(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
   ctx.fillStyle = color;
   ctx.fillRect(snap(x), snap(y), Math.ceil(w / P) * P, Math.ceil(h / P) * P);
 }
+const F = P / 2;
+function fsnap(n: number): number { return Math.floor(n / F) * F; }
+function fb(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string) {
+  if (w <= 0 || h <= 0) return;
+  ctx.fillStyle = color;
+  ctx.fillRect(fsnap(x), fsnap(y), Math.max(F, Math.round(w / F) * F), Math.max(F, Math.round(h / F) * F));
+}
+// Checker dither band: fine pixels alternating, used instead of smooth gradients.
+function dither(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string, step = 2) {
+  ctx.fillStyle = color;
+  const x0 = fsnap(x), y0 = fsnap(y);
+  for (let r = 0; r * F < h; r += 1) for (let c = (r % 2); c * F < w; c += step) {
+    const px = x0 + c * F;
+    if (px < -F || px > W) continue;
+    ctx.fillRect(px, y0 + r * F, F, F);
+  }
+}
+function skyBands(ctx: CanvasRenderingContext2D, top: number, bands: string[], bandH: number) {
+  for (let i = 0; i < bands.length; i += 1) {
+    block(ctx, 0, top + i * bandH, W, bandH + P, bands[i]);
+    if (i > 0) dither(ctx, 0, top + i * bandH - 3 * F, W, 3 * F, bands[i - 1], 2);
+  }
+}
 function poly(ctx: CanvasRenderingContext2D, points: number[][], color: string) {
   ctx.fillStyle = color;
   ctx.beginPath();
@@ -49,7 +72,14 @@ function drawMoon(ctx: CanvasRenderingContext2D, x: number, y: number, crescent:
     block(ctx, x + 8, y - 42, 35, 78, palettes['city-night'].sky);
     block(ctx, x + 2, y - 30, 31, 54, palettes['city-night'].sky);
   }
+  fb(ctx, x - 22, y - 34, 10, F, '#fffef4');
+  fb(ctx, x - 28, y - 22, F, 12, '#fffbe8');
+  dither(ctx, x + 18, y - 30, 20, 50, '#f3dca0', 3);
+  fb(ctx, x + 24, y + 16, 6, 4, '#ecd39a');
+  fb(ctx, x - 30, y - 10, 4, 4, '#f0dba6');
   const eyeY = y - 1;
+  fb(ctx, x - 14, eyeY + F, F, F, '#fff7d9');
+  fb(ctx, x + 9, eyeY + F, F, F, '#fff7d9');
   block(ctx, x - 15, eyeY, 5, 8, '#524866');
   block(ctx, x + 8, eyeY, 5, 8, '#524866');
   block(ctx, x - 21, y + 9, 7, 3, '#ee9c9d');
@@ -64,7 +94,7 @@ function drawMoon(ctx: CanvasRenderingContext2D, x: number, y: number, crescent:
 
 function drawCity(ctx: CanvasRenderingContext2D, camera: number, now: number) {
   const sky = palettes['city-night'].sky;
-  block(ctx, 0, 0, W, H, sky);
+  skyBands(ctx, 0, ['#0d1530', sky, '#1a2549', '#272f5a', '#3a3463'], 80);
   for (let i = 0; i < 24; i += 1) {
     const x = repeatX(i * 79 + 19, camera, .08, 1250) - 100;
     const y = 28 + ((i * 47) % 205);
@@ -77,18 +107,54 @@ function drawCity(ctx: CanvasRenderingContext2D, camera: number, now: number) {
     const height = 105 + (i * 37 % 90);
     block(ctx, x, 344 - height, width, height + 90, i % 2 ? '#293b61' : '#263552');
     block(ctx, x + 8, 350 - height, width - 16, 5, '#4b6382');
+    fb(ctx, x, 344 - height, F, height + 28, '#3b5180');
+    dither(ctx, x + width - 8, 344 - height, 8, height + 28, '#18223c', 2);
     if (i % 3 === 0) block(ctx, x + width / 2 - 3, 326 - height, 6, 24, '#425c80');
     for (let row = 0; row < 5; row += 1) for (let col = 0; col < 3; col += 1) {
       if ((row + col + i) % 4 !== 1) block(ctx, x + 12 + col * 17, 360 - height + row * 20, 6, 9, (i + row + col) % 3 ? '#8baec5' : '#edc178');
     }
   }
+  // Nearer street layer with lit window grids and rooftop signage.
+  for (let i = 0; i < 9; i += 1) {
+    const x = repeatX(i * 171 + 40, camera, .3, 1539) - 140;
+    const w = 90 + (i % 3) * 22, h = 80 + (i * 53 % 70);
+    block(ctx, x, 372 - h, w, h, '#1b2744');
+    fb(ctx, x, 372 - h, F, h, '#3a5079');
+    fb(ctx, x + w - F, 372 - h, F, h, '#121a31');
+    fb(ctx, x, 372 - h, w, F, '#58719a');
+    for (let r = 0; r < 6; r += 1) for (let c = 0; c * 12 + 14 < w; c += 1) {
+      const lit = (r * 7 + c * 3 + i) % 5;
+      if (lit > 1) fb(ctx, x + 8 + c * 12, 382 - h + r * 13, 6, 7, lit === 4 ? '#ffd48a' : lit === 3 ? '#f2a8c4' : '#2e4268');
+      if (lit === 4) fb(ctx, x + 8 + c * 12, 382 - h + r * 13, F, F, '#fff3cf');
+    }
+    if (i % 2 === 0) {
+      block(ctx, x + 12, 350 - h, 50, 16, '#2a2140');
+      fb(ctx, x + 15, 353 - h, 44, 3, Math.floor(now / 400 + i) % 3 ? '#f58fbe' : '#8ff0dc');
+      fb(ctx, x + 15, 359 - h, 28, 3, '#ffd48a');
+    }
+  }
   block(ctx, 0, 372, W, 188, '#1d2945');
   block(ctx, 0, 373, W, 4, '#647b9a');
+  fb(ctx, 0, 372, W, F, '#9db2cc');
+  dither(ctx, 0, 378, W, 6, '#2b3a5c', 2);
 }
 
 function drawBedroom(ctx: CanvasRenderingContext2D, camera: number, now: number) {
   block(ctx, 0, 0, W, H, '#64577e');
   block(ctx, 0, 0, W, 12, '#84708e');
+  for (let i = 0; i < 26; i += 1) {
+    const x = repeatX(i * 59, camera, .12, 1534) - 60;
+    fb(ctx, x + 12, 0, F * 2, 300, i % 2 ? '#6c5e87' : '#5d5079');
+    if (i % 2) dither(ctx, x + 2, 20 + (i % 5) * 50, 10, 6, '#8a79a6', 2);
+  }
+  block(ctx, 0, 297, W, 12, '#d6a5b5');
+  fb(ctx, 0, 297, W, F, '#ffe2cd');
+  fb(ctx, 0, 308, W, F, '#8a5a7c');
+  block(ctx, 0, 309, W, 251, '#4b3d67');
+  for (let i = 0; i < 30; i += 1) {
+    const x = repeatX(i * 41, camera, .3, 1230) - 40;
+    fb(ctx, x, 309, F, 251, '#5a4b78');
+  }
   // Wallpaper paneling and tiny star motifs.
   for (let i = 0; i < 12; i += 1) {
     const x = repeatX(i * 118, camera, .12, 1416) - 100;
@@ -113,6 +179,12 @@ function drawBedroom(ctx: CanvasRenderingContext2D, camera: number, now: number)
   block(ctx, 625 - camera * .12, 222, 17, 150, '#e6b1bc');
   block(ctx, 963 - camera * .12, 218, 16, 154, '#e6b1bc');
   block(ctx, 634 - camera * .12, 209, 334, 11, '#f3cad0');
+  { const bx = 645 - camera * .12;
+    for (let q = 0; q < 12; q += 1) { fb(ctx, bx + q * 27, 300, F, 66, '#9c6b8c'); dither(ctx, bx + q * 27 + 4, 330, 18, 30, '#a2708f', 3); }
+    fb(ctx, bx, 263, 323, F, '#f6cbd6');
+    fb(ctx, bx + 5, 268, 100, F, '#fff4ea');
+    fb(ctx, bx + 131, 268, 160, F, '#ffd9e0');
+    for (let q = 0; q < 6; q += 1) fb(ctx, bx + 5 + q * 55, 212, 20, 3, '#ffe9c4'); }
   // Wide satin ribbon loops frame the room; the bow drifts gently.
   const sway = Math.sin(now * .001) * 5;
   poly(ctx, [[90, 48], [150, 102], [112 + sway, 170], [88, 142], [124, 105]], '#e98fae');
@@ -123,8 +195,7 @@ function drawBedroom(ctx: CanvasRenderingContext2D, camera: number, now: number)
 
 function drawForest(ctx: CanvasRenderingContext2D, camera: number, now: number) {
   block(ctx, 0, 0, W, H, '#f2b49b');
-  block(ctx, 0, 0, W, 210, '#e99c91');
-  block(ctx, 0, 204, W, 74, '#f1bd9b');
+  skyBands(ctx, 0, ['#b98aa8', '#d793a0', '#e99c91', '#f1ad96', '#f1bd9b', '#f7cfa2'], 50);
   // Dawn sun in a square pixel halo.
   block(ctx, 733 - camera * .04, 101, 104, 104, '#f9d189');
   block(ctx, 750 - camera * .04, 84, 70, 138, '#f9d189');
@@ -138,6 +209,13 @@ function drawForest(ctx: CanvasRenderingContext2D, camera: number, now: number) 
       block(ctx, x, y, crown, 69, layer === 0 ? '#ba786c' : layer === 1 ? '#688265' : '#3e705b');
       block(ctx, x + 13, y - 15, crown - 27, 30, layer === 0 ? '#cb8370' : layer === 1 ? '#82936c' : '#548065');
       block(ctx, x + 20, y + 17, 8, 8, '#e6a47e');
+      const lit = layer === 0 ? '#e0a184' : layer === 1 ? '#a3ad7d' : '#79a274';
+      const dark = layer === 0 ? '#9a6260' : layer === 1 ? '#4f6a55' : '#2c5849';
+      fb(ctx, x + 13, y - 15, crown - 27, F, lit);
+      dither(ctx, x + 4, y + 2, crown * .45, 14, lit, 3);
+      dither(ctx, x + crown * .5, y + 44, crown * .5, 24, dark, 2);
+      fb(ctx, x + crown * .4, y + 70, F, 80, dark);
+      for (let k = 0; k < 4; k += 1) fb(ctx, x + 8 + k * crown / 4, y + 30 + (k % 2) * 12, F * 2, F, lit);
     }
   }
   for (let i = 0; i < 12; i += 1) {
@@ -146,12 +224,22 @@ function drawForest(ctx: CanvasRenderingContext2D, camera: number, now: number) 
     block(ctx, x, y, 5, 5, i % 2 ? '#ffe7ad' : '#fff0cf');
     block(ctx, x - 3, y + 3, 11, 3, '#f2c7a4');
   }
+  for (let i = 0; i < 6; i += 1) {
+    const x = repeatX(i * 211, camera, .05, 1266) - 100;
+    fb(ctx, x, 60 + i * 23, 120, 4, '#fbd6c0');
+    fb(ctx, x + 20, 56 + i * 23, 60, F, '#fff0e2');
+    dither(ctx, x - 10, 64 + i * 23, 140, 3, '#e8a3a4', 2);
+  }
+  const t = Math.floor(now / 300);
+  for (let i = 0; i < 7; i += 1) {
+    const x = repeatX(i * 157 + t * 3, camera, .35, 1100) - 50;
+    fb(ctx, x, 230 + ((i * 41 + t) % 90), F, F, (i + t) % 2 ? '#fff6b8' : '#ffe0a0');
+  }
 }
 
 function drawDesert(ctx: CanvasRenderingContext2D, camera: number, now: number) {
   block(ctx, 0, 0, W, H, '#e9a765');
-  block(ctx, 0, 0, W, 190, '#f2c17a');
-  block(ctx, 0, 187, W, 64, '#f6d392');
+  skyBands(ctx, 0, ['#8fc0c8', '#b5cdb8', '#e3cfa0', '#f2c17a', '#f6d392'], 50);
   block(ctx, 782 - camera * .035, 68, 75, 75, '#fff0b5');
   block(ctx, 770 - camera * .035, 82, 100, 47, '#fff0b5');
   for (let layer = 0; layer < 3; layer += 1) {
@@ -161,6 +249,9 @@ function drawDesert(ctx: CanvasRenderingContext2D, camera: number, now: number) 
       const col = layer === 0 ? '#d58b58' : layer === 1 ? '#c7784c' : '#a95f43';
       poly(ctx, [[x - 90, y + 49], [x - 52, y + 8], [x + 3, y - 8], [x + 67, y + 11], [x + 122, y + 49], [x + 122, 560], [x - 90, 560]], col);
       block(ctx, x - 12, y + 7, 48, 4, '#f0b86c');
+      fb(ctx, x - 50, y + 10, 50, F, '#f6c982');
+      dither(ctx, x + 30, y + 18, 80, 30, layer === 2 ? '#8f4f3c' : '#b66a45', 3);
+      for (let k = 0; k < 3; k += 1) fb(ctx, x - 40 + k * 40, y + 30 + k * 6, 22, F, '#e9a062');
     }
   }
   // Distant mesas.
@@ -169,6 +260,8 @@ function drawDesert(ctx: CanvasRenderingContext2D, camera: number, now: number) 
     block(ctx, x, 252 + (i % 2) * 23, 126, 18, '#bd714d');
     block(ctx, x + 14, 270 + (i % 2) * 23, 98, 68, '#c77b50');
     block(ctx, x + 3, 249 + (i % 2) * 23, 121, 7, '#e5a25f');
+    for (let k = 0; k < 4; k += 1) fb(ctx, x + 14, 280 + k * 14 + (i % 2) * 23, 98, F, k % 2 ? '#b86e49' : '#d68d5a');
+    dither(ctx, x + 80, 272 + (i % 2) * 23, 32, 64, '#a05c40', 2);
   }
   for (let i = 0; i < 5; i += 1) {
     const x = repeatX(i * 247 + 74, camera, .22, 1235) - 100;
@@ -177,6 +270,8 @@ function drawDesert(ctx: CanvasRenderingContext2D, camera: number, now: number) 
     block(ctx, x, y - 30, 12, 27, '#638b5e');
     block(ctx, x + 27, y - 25, 12, 22, '#638b5e');
     block(ctx, x + 4, y - 36, 5, 14, '#8eab6d');
+    for (let k = 0; k < 5; k += 1) fb(ctx, x + 14 + (k % 2) * 6, y - 38 + k * 8, F, F, '#f6f0c8');
+    fb(ctx, x + 24, y - 42, F, 46, '#3d6247');
   }
   if (now % 6000 < 3000) block(ctx, 118, 105, 18, 3, '#fff0c2');
 }
@@ -193,6 +288,10 @@ function drawCircuit(ctx: CanvasRenderingContext2D, camera: number, now: number)
     block(ctx, x + 60, y, 3, 34 + (i % 3) * 11, color);
     block(ctx, x + 53, y + 29 + (i % 3) * 11, 10, 10, color);
     block(ctx, x + 4, y - 5, 9, 9, '#e5e9db');
+    fb(ctx, x + 6, y - 3, 5, 5, '#1d2a49');
+    fb(ctx, x, y + 3, 64, F, '#0d1428');
+    const p = Math.floor(now / 90 + i * 5) % 20;
+    fb(ctx, x + p * 3, y, 4, 3, '#f9f4d8');
   }
   for (let i = 0; i < 9; i += 1) {
     const x = repeatX(i * 147 + 40, camera, .28, 1323) - 130;
@@ -200,6 +299,10 @@ function drawCircuit(ctx: CanvasRenderingContext2D, camera: number, now: number)
     block(ctx, x + 11, 306, 72, 4, i % 2 ? '#52d6d0' : '#dc62aa');
     block(ctx, x + 11, 324, 35, 4, '#62728b');
     block(ctx, x + 11, 339, 53, 4, '#465b76');
+    fb(ctx, x, 293, 96, F, '#40567e');
+    fb(ctx, x, 293, F, 63, '#33476b');
+    dither(ctx, x + 70, 315, 22, 38, '#15203a', 2);
+    for (let k = 0; k < 6; k += 1) fb(ctx, x + 6 + k * 15, 356, 4, 6, '#8e9aae');
   }
   const pulse = Math.floor(now / 260) % 2 ? '#55f1dd' : '#e869bb';
   block(ctx, 750 - camera * .1, 95, 24, 24, pulse);
@@ -207,7 +310,7 @@ function drawCircuit(ctx: CanvasRenderingContext2D, camera: number, now: number)
 }
 
 function drawPalace(ctx: CanvasRenderingContext2D, camera: number, now: number) {
-  block(ctx, 0, 0, W, H, '#111631');
+  skyBands(ctx, 0, ['#0b0f26', '#111631', '#18204a', '#232b5c', '#2e2f63'], 76);
   for (let i = 0; i < 24; i += 1) {
     const x = repeatX(i * 71 + 13, camera, .1, 1278) - 100;
     const y = 32 + (i * 43 % 214);
@@ -227,8 +330,22 @@ function drawPalace(ctx: CanvasRenderingContext2D, camera: number, now: number) 
     block(ctx, x + width - 17, base - height + 15, 7, 17, '#efcf83');
     block(ctx, x + width / 2 - 3, base - height + 45, 6, 13, '#bfafd1');
     block(ctx, x + 4, base - 3, width - 8, 4, '#59688e');
+    fb(ctx, x, base - height, F, height, '#3d4c7c');
+    dither(ctx, x + width - 10, base - height, 10, height, '#171e3e', 2);
+    for (let r = 0; r * 14 < height - 10; r += 1) fb(ctx, x + 2, base - height + 8 + r * 14, width - 4, F, '#2f3d68');
+    fb(ctx, x + width / 2 - 2, base - height - 40, 4, 4, '#fff3c4');
+    fb(ctx, x + 10, base - height + 15, F, 17, '#fff0c0');
+    fb(ctx, x + width - 16, base - height + 15, F, 17, '#fff0c0');
   }
   block(ctx, 0, 370, W, 190, '#1a2342');
+  fb(ctx, 0, 370, W, F, '#8994ae');
+  for (let i = 0; i < 14; i += 1) {
+    const x = repeatX(i * 90, camera, .3, 1260) - 60;
+    block(ctx, x, 380, 14, 180, '#222d52');
+    fb(ctx, x, 380, F, 180, '#4d5a85');
+    fb(ctx, x - 4, 376, 22, 4, '#a08e80');
+    dither(ctx, x + 10, 384, 4, 176, '#141a36', 2);
+  }
 }
 
 function drawBackdrop(ctx: CanvasRenderingContext2D, level: LevelDefinition, game: GameState, now: number) {
@@ -246,10 +363,21 @@ function findPlatform(level: LevelDefinition, x: number) {
   return level.platforms.find((platform) => x >= platform.start - 4 && x <= platform.end + 4);
 }
 
+function mix(hex: string, t: string, k: number): string {
+  const a = parseInt(hex.slice(1), 16), b = parseInt(t.slice(1), 16);
+  const ch = (sh: number) => Math.round(((a >> sh) & 255) * (1 - k) + ((b >> sh) & 255) * k);
+  return '#' + ((1 << 24) + (ch(16) << 16) + (ch(8) << 8) + ch(0)).toString(16).slice(1);
+}
+const rampCache = new Map<string, string>();
+function shadeOf(c: string) { const k = 's' + c; let v = rampCache.get(k); if (!v) { v = mix(c, '#1a1536', .38); rampCache.set(k, v); } return v; }
+function lightOf(c: string) { const k = 'l' + c; let v = rampCache.get(k); if (!v) { v = mix(c, '#fff2d6', .4); rampCache.set(k, v); } return v; }
+
 function drawPlatform(ctx: CanvasRenderingContext2D, platform: Platform, camera: number, pal: Palette, theme: LevelDefinition['theme']) {
   if (platform.route === 'upper') pal = { ...pal, trim: '#ffe298' };
   if (platform.route === 'lower') pal = { ...pal, trim: '#84e6d5' };
   const { start, end } = platform;
+  const shade = shadeOf(pal.side);
+  const light = lightOf(pal.top);
   const x = screenX(start, camera);
   const width = end - start;
   if (x > W + 20 || x + width < -20) return;
@@ -261,6 +389,31 @@ function drawPlatform(ctx: CanvasRenderingContext2D, platform: Platform, camera:
     block(ctx, x + column * P, top + 11, columnWidth, 49, pal.side);
     block(ctx, x + column * P, top, columnWidth, P, pal.trim);
     block(ctx, x + column * P, top + 60, columnWidth, P, '#252d43');
+    const cx = x + column * P;
+    fb(ctx, cx, top + P, F, F, column % 2 ? light : pal.top);
+    fb(ctx, cx, top + 11, columnWidth, F, shade);
+    fb(ctx, cx, top + 56, columnWidth, F * 2, shade);
+    for (let r = 0; r < 4; r += 1) {
+      const ry = top + 16 + r * 10;
+      const off = (r % 2) * 4;
+      if (theme === 'city-night' || theme === 'night-palace') {
+        fb(ctx, cx, ry, F, F, shade);
+        if ((column + off) % 8 === 0) fb(ctx, cx, ry, F, 10, shade);
+        if ((column + off) % 8 === 1) fb(ctx, cx, ry + F, F, 8, light);
+      } else if (theme === 'star-bedroom') {
+        if ((column + r) % 6 === 0) fb(ctx, cx, ry + 2, F, F, '#ffe2cd');
+        if (r === 1) fb(ctx, cx, ry, F, F, column % 2 ? '#f080ad' : pal.side);
+      } else if (theme === 'forest-dawn') {
+        if ((column * 7 + r * 3) % 5 === 0) fb(ctx, cx, ry + (column % 3) * 2, F, F, r < 2 ? '#8e7a4f' : shade);
+        if (r === 0 && column % 3 === 0) fb(ctx, cx, top + 11, F, 4 + (column % 2) * 3, '#6d8a4f');
+      } else if (theme === 'desert-day') {
+        if ((column + r * 5) % 7 === 0) fb(ctx, cx, ry + (column % 4), F * 2, F, light);
+        if ((column * 3 + r) % 9 === 0) fb(ctx, cx, ry + 4, F, F, shade);
+      } else if (theme === 'neon-circuit') {
+        if (r === 2) fb(ctx, cx, ry, F, F, column % 4 === 0 ? pal.trim : shade);
+        if (column % 16 === r * 3) fb(ctx, cx, ry - 8, F, 16, '#1d2c4a');
+      }
+    }
   }
   const firstTile = Math.max(0, Math.floor((-x) / 62));
   for (let i = firstTile; x + i * 62 < W; i += 1) {
@@ -517,6 +670,11 @@ const spriteColors: Record<string, string> = {
   Y: '#ffd23e', J: '#3fb8d6', j: '#1f6f99', P: '#f6f1ff', O: '#3a2547', G: '#6ff2c4',
 };
 
+const rimColors: Record<string, string> = {
+  H: '#9a5434', h: '#c9893a', d: '#5e2e22', S: '#b86a55', T: '#a8306a', t: '#7a2350', J: '#1d5f86', j: '#123f63',
+  P: '#8f7aa8', O: '#1d1028', G: '#1f6f5a', W: '#c9b6c8', Y: '#b8862a', y: '#c9a43e', m: '#c4546e', L: '#9a2e4e',
+};
+
 function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, status: string) {
   const running = game.onGround && Math.abs(game.vx) > .38;
   const pose: Pose = game.rolling ? 'roll' : !game.onGround ? 'jump' : running ? (Math.floor(now / 110) % 2 ? 'runA' : 'runB') : 'stand';
@@ -530,11 +688,33 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
     ctx.translate(centerX * 2, 0);
     ctx.scale(-1, 1);
   }
+  // 2x2 sub-pixel detail shader: lit top-left, shaded bottom-right, dark rim
+  // where the silhouette ends, plus material-specific texture per cell.
+  const at = (r: number, c: number) => (rows[r] && spriteColors[rows[r][c]] ? rows[r][c] : '.');
   for (let row = 0; row < rows.length; row += 1) {
     const line = rows[row];
     for (let col = 0; col < line.length; col += 1) {
-      const color = spriteColors[line[col]];
-      if (color) block(ctx, left + col * P, top + row * P, P, P, color);
+      const ch = line[col];
+      const color = spriteColors[ch];
+      if (!color) continue;
+      const px = left + col * P, py = top + row * P;
+      block(ctx, px, py, P, P, color);
+      const up = at(row - 1, col), dn = at(row + 1, col), lf = at(row, col - 1), rt = at(row, col + 1);
+      const rim = rimColors[ch] ?? '#3a2547';
+      if (dn === '.') fb(ctx, px, py + F, P, F, rim);
+      if (rt === '.') fb(ctx, px + F, py, F, P, shadeOf(color));
+      if (up === '.' && ch !== 'E') fb(ctx, px, py, F, F, lightOf(color));
+      if (ch === 'H') fb(ctx, px + ((row + col) % 2) * F, py + F, F, F, (row + col) % 3 ? '#d89a3e' : '#ffe08a');
+      else if (ch === 'h') fb(ctx, px, py, F, F, '#fffbe0');
+      else if (ch === 'T' && (row + col) % 3 === 0) fb(ctx, px + F, py + F, F, F, '#ff8cc0');
+      else if (ch === 'J') { fb(ctx, px + ((col % 2) * F), py + F, F, F, '#2d8fb5'); if (row % 2 === 0 && col % 3 === 0) fb(ctx, px, py, F, F, '#9be4f2'); }
+      else if (ch === 'P') { fb(ctx, px, py + F, P, F, '#d9c6f0'); if (col % 2) fb(ctx, px + F, py, F, F, '#ff8cc0'); }
+      else if (ch === 'E') { fb(ctx, px, py, F, F, '#fffbf2'); }
+      else if (ch === 'e') fb(ctx, px, py + F, P, F, '#3a9fc0');
+      else if (ch === 'S' && lf === 'E') fb(ctx, px, py + F, F, F, '#f2a0a6');
+      else if (ch === 'O') fb(ctx, px + F, py, F, F, '#6a4a7a');
+      else if (ch === 'G') { fb(ctx, px, py, F, F, '#c8ffec'); fb(ctx, px + F, py + F, F, F, '#2f9e80'); }
+      else if (ch === 'Y') fb(ctx, px + F, py + F, F, F, '#fff6c0');
     }
   }
   const spin = Math.floor(now / 80) % 2 === 0;

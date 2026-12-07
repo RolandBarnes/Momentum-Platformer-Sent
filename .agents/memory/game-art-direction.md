@@ -3,11 +3,11 @@ name: Game art direction
 description: User's standing visual direction for Starletter Express.
 ---
 
-The user wants original GBA-style sprite art with a magical-girl/shoujo mood, drawing broad inspiration from Super Princess Peach and 2000s shoujo anime. They specifically want a friendly moon face with an atmosphere similar to the moon in Doremi.
+The user wants original handheld sprite art with a magical-girl/shoujo mood, drawing broad inspiration from Super Princess Peach and 2000s shoujo anime. They specifically want a friendly moon face with an atmosphere similar to the moon in Doremi. Their latest refinement is that “the game should be 32 bit”: use richer 32-bit-era pixel detail and shading, not the earlier coarse sprite treatment.
 
 **Why:** The user requested this visual direction after approving the earlier shoujo redesign.
 
-**How to apply:** Preserve the handheld pixel-art treatment and original characters. Do not revert to smooth vector scenery or the original muted courier style.
+**How to apply:** Preserve crisp pixel art and original characters, with the richer detail of the user's 32-bit direction. Do not revert to smooth vector scenery or the original muted courier style.
 
 The requested six stage settings, in order, are a city at night, a magical bedroom, a forest at dawn, a daytime desert, a neon digital circuit, and a night palace. The last stage was clarified as atmospheric inspiration from Night Palace in Sonic and the Secret Rings.
 

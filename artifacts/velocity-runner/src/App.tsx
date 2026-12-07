@@ -734,9 +734,11 @@ function App() {
     let frameId = 0;
     let lastHudAt = 0;
     const render = (now: number) => {
-      if (canvas.width !== 320 || canvas.height !== 180) {
-        canvas.width = 320;
-        canvas.height = 180;
+      // A denser pixel canvas supports finer 32-bit-era sprite and tile detail
+      // without changing the logical world size or movement/collision physics.
+      if (canvas.width !== 640 || canvas.height !== 360) {
+        canvas.width = 640;
+        canvas.height = 360;
       }
       context.setTransform(canvas.width / WIDTH, 0, 0, canvas.height / HEIGHT, 0, 0);
       context.imageSmoothingEnabled = false;

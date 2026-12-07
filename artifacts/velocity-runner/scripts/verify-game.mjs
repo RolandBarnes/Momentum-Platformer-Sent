@@ -121,3 +121,42 @@ for (let stage = 0; stage < 6; stage++) {
   assert.ok(passed, `Stage ${stage + 1} finish must be reachable with live hazards and springs.`);
   console.log(`PASS stage ${stage + 1}: finish reached with live hazards and springs`);
 }
+
+// Smoke-test every theme and sprite pose without requiring a browser or GPU.
+const artSource = readFileSync(new URL('../src/game-art.ts', import.meta.url), 'utf8');
+const dataUrl = `data:text/javascript;base64,${Buffer.from(dataJs).toString('base64')}`;
+const artJs = ts.transpile(artSource, { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 })
+  .replace(/from ['"]\.\/game-data['"]/, `from ${JSON.stringify(dataUrl)}`);
+const { drawGameScene } = await import(`data:text/javascript;base64,${Buffer.from(artJs).toString('base64')}`);
+let drawingCalls = 0;
+const context = new Proxy({}, {
+  get(target, property) {
+    if (property in target) return target[property];
+    if (property === 'measureText') return text => ({ width: text.length * 8 });
+    return (...args) => {
+      drawingCalls++;
+      for (const value of args) {
+        if (typeof value === 'number') assert.ok(Number.isFinite(value), `Invalid ${String(property)} coordinate`);
+      }
+    };
+  },
+  set(target, property, value) { target[property] = value; return true; },
+});
+for (let stage = 0; stage < 6; stage++) {
+  for (const progress of [0, .5, 1]) {
+    for (const pose of [
+      { vx: 0, onGround: true, rolling: false },
+      { vx: 7, onGround: true, rolling: false },
+      { vx: 7, onGround: true, rolling: true },
+      { vx: -5, onGround: false, rolling: false },
+    ]) {
+      const sample = { ...d.createGame(stage), ...pose };
+      sample.x = 92 + progress * (d.LEVELS[stage].finishX - 92);
+      sample.camera = Math.max(0, sample.x - 250);
+      sample.cameraY = pose.rolling ? 100 : 0;
+      drawGameScene(context, sample, 1200, 'playing');
+    }
+  }
+}
+assert.ok(drawingCalls > 1000, 'Renderer should actually draw the scene.');
+console.log('PASS all six art themes and skating/crouching/jumping poses at three camera positions');

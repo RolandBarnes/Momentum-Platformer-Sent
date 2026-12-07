@@ -15,14 +15,14 @@ The requested six stage settings, in order, are a city at night, a magical bedro
 
 **How to apply:** Keep these identities and order when refining art or gameplay. Refer to the conversation's named works as inspiration, not sources of copied assets or layouts.
 
-The main character should be an original gyaru wearing roller skates. The user's references are Kotobuki Ran and Super Gals for fashion, and Sakura in Cardcaptor Sakura for skating.
+The main character should be an original gyaru wearing roller skates with Sailor Moon–style space buns (odango) and twin tails. The user's references are Kotobuki Ran and Super Gals for fashion, Sakura in Cardcaptor Sakura for skating, and Sailor Moon for space buns.
 
-**Why:** The user explicitly refined the heroine from a courier into a gyaru skater.
+**Why:** The user explicitly refined the heroine into a gyaru skater with space buns.
 
-**How to apply:** Preserve gyaru streetwear and visible skates across poses. Treat the named characters as broad inspiration, not exact character designs.
+**How to apply:** Preserve gyaru streetwear, twin space buns with hair ties, and visible skates across poses. Treat the named characters as broad inspiration, not exact character designs.
 
-“Rolling” means holding Down to crouch and carry momentum, with slope-driven physics reminiscent of Sonic Advance, not a spinball or repeated boost. Levels should have multiple paths.
+“Rolling” means holding Down to crouch and carry momentum, with slope-driven physics reminiscent of Sonic Advance, not a spinball or repeated boost. Levels should have widely spaced vertical routes where upper routes are harder to reach and require uphill slope jumps, and spikes/springs appear only on flat land.
 
-**Why:** The user explicitly clarified the intended movement mechanic and level structure.
+**Why:** The user explicitly clarified the intended movement mechanic, vertical route spacing, slope-jump high routes, and flat-land placement for spikes and springs.
 
-**How to apply:** Keep held crouching, momentum-based speed, and accessible branching routes when changing gameplay. Do not reintroduce a timed boost under the rolling control.
+**How to apply:** Keep held crouching, momentum-based speed, wide vertical route separation, slope-jump access to high paths, and strictly flat ground under every hazard and spring. Do not reintroduce a timed boost under the rolling control.

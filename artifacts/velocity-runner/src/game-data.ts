@@ -203,6 +203,15 @@ const levelSeeds: LevelSeed[] = [
   },
 ];
 
+export function isFlatGround(platform: Platform, x: number, halfWidth = 24): boolean {
+  if (x - halfWidth < platform.start || x + halfWidth > platform.end) return false;
+  const base = terrainHeight(platform, x);
+  for (let offset = -halfWidth; offset <= halfWidth; offset += 6) {
+    if (Math.abs(terrainHeight(platform, x + offset) - base) > 0.01) return false;
+  }
+  return true;
+}
+
 function buildPlatforms(seed: LevelSeed): Platform[] {
   let cursor = 0;
   return seed.lengths.map((length, index) => {
@@ -211,17 +220,31 @@ function buildPlatforms(seed: LevelSeed): Platform[] {
       end: cursor + length,
       top: seed.heights[index] ?? 438,
     };
-    const amplitude = 34 + seed.difficulty * 4;
-    const direction = index % 2 === 0 ? 1 : -1;
-    // Flat entrances/exits keep gap landings fair; broad curves fill the run.
-    platform.profile = [
-      { x: cursor, y: platform.top },
-      { x: cursor + length * .22, y: platform.top },
-      { x: cursor + length * .43, y: platform.top + amplitude * direction },
-      { x: cursor + length * .71, y: platform.top - amplitude * .7 * direction },
-      { x: cursor + length * .9, y: platform.top },
-      { x: cursor + length, y: platform.top },
-    ];
+    const isBranchEntry = index === 0 || index === 3;
+    const amplitude = (isBranchEntry ? 40 : 32) + seed.difficulty * 4;
+    if (isBranchEntry) {
+      // Branch entries have a downhill-into-uphill launch valley for slope jumps to the high route.
+      platform.profile = [
+        { x: cursor, y: platform.top },
+        { x: cursor + length * .18, y: platform.top },
+        { x: cursor + length * .44, y: platform.top + amplitude },
+        { x: cursor + length * .78, y: platform.top - amplitude * .65 },
+        { x: cursor + length * .9, y: platform.top },
+        { x: cursor + length, y: platform.top },
+      ];
+    } else {
+      // Other platforms include a flat mid-plateau and flat exit so spikes and springs always sit on flat land.
+      const direction = index % 2 === 0 ? 1 : -1;
+      const plateauY = platform.top + Math.round(amplitude * .55 * direction);
+      platform.profile = [
+        { x: cursor, y: platform.top },
+        { x: cursor + length * .14, y: platform.top },
+        { x: cursor + length * .36, y: plateauY },
+        { x: cursor + length * .66, y: plateauY },
+        { x: cursor + length * .82, y: platform.top },
+        { x: cursor + length, y: platform.top },
+      ];
+    }
     cursor = platform.end + (seed.gaps[index] ?? 0);
     return platform;
   });
@@ -241,16 +264,16 @@ function buildCoins(platforms: Platform[], difficulty: number): [number, number]
 
 function buildBranchRoutes(main: Platform[], difficulty: number): Platform[] {
   const branches: Platform[] = [];
-  // Two route-choice sections per stage. The upper route crosses pits; the
-  // low road catches a missed jump and reconnects via a jump through the main track.
+  // Two route-choice sections per stage, widely spaced vertically:
+  // upper gold path requires a fast uphill slope jump; lower mint path sits deep below and ramps back up.
   for (const index of [0, 3]) {
     const entry = main[index];
     const exit = main[Math.min(index + 2, main.length - 1)];
     if (!entry || entry === exit) continue;
-    const start = entry.start + (entry.end - entry.start) * .52;
+    const start = entry.start + (entry.end - entry.start) * .72;
     const end = exit.start + (exit.end - exit.start) * .45;
     const middle = (start + end) / 2;
-    const upperY = Math.min(entry.top, exit.top) - 112;
+    const upperY = Math.min(entry.top, exit.top) - 210;
     const gap = 46 + difficulty * 10;
     for (const [a, b, sign] of [[start, middle - gap / 2, 1], [middle + gap / 2, end, -1]]) {
       const length = b - a;
@@ -264,12 +287,17 @@ function buildBranchRoutes(main: Platform[], difficulty: number): Platform[] {
         ],
       });
     }
+    const lowerStart = entry.end - 85;
+    const lowerEnd = exit.start + 150;
+    const lowerSpan = lowerEnd - lowerStart;
     branches.push({
-      start: entry.end - 85, end: exit.start + 150, top: 624, route: "lower",
+      start: lowerStart, end: lowerEnd, top: 690, route: "lower",
       profile: [
-        { x: entry.end - 85, y: entry.top + 130 },
-        { x: middle, y: 640 },
-        { x: exit.start + 150, y: exit.top + 70 },
+        { x: lowerStart, y: entry.top + 190 },
+        { x: lowerStart + lowerSpan * .22, y: 700 },
+        { x: lowerStart + lowerSpan * .7, y: 700 },
+        { x: lowerEnd - 95, y: exit.top + 96 },
+        { x: lowerEnd, y: exit.top + 96 },
       ],
     });
   }
@@ -281,12 +309,21 @@ function buildHazards(
   density: number,
   kind: HazardKind,
 ): Hazard[] {
-  return platforms.slice(1, -1).flatMap((platform, index) => {
-    const count = Math.max(1, Math.floor(density + ((index + 1) % 3 === 0 ? 1 : 0)));
-    return Array.from({ length: count }, (_, obstacleIndex) => {
-      const fraction = (obstacleIndex + 1) / (count + 1);
-      return { x: platform.start + (platform.end - platform.start) * fraction, kind };
-    });
+  // Place hazards strictly on the flat mid-plateau [0.36..0.66] of non-branch-entry platforms.
+  return platforms.flatMap((platform, index) => {
+    if (index === 0 || index === 3 || index === platforms.length - 1) return [];
+    const length = platform.end - platform.start;
+    const flatStart = platform.start + length * .36 + 26;
+    const flatEnd = platform.start + length * .66 - 26;
+    if (flatEnd < flatStart) return [];
+    const count = Math.min(2, Math.max(1, Math.floor(density + ((index + 1) % 3 === 0 ? 1 : 0))));
+    if (count === 1 || flatEnd - flatStart < 56) {
+      return [{ x: Math.round((flatStart + flatEnd) / 2), kind }];
+    }
+    return [
+      { x: Math.round(flatStart + (flatEnd - flatStart) * .18), kind },
+      { x: Math.round(flatStart + (flatEnd - flatStart) * .82), kind },
+    ];
   });
 }
 
@@ -297,9 +334,10 @@ function buildLevel(seed: LevelSeed, number: number): LevelDefinition {
   const checkpoints = platforms
     .filter((_, index) => index > 1 && index < platforms.length - 2 && index % 3 === 0)
     .map((platform) => platform.start + 72);
+  // Place springs strictly on the flat exit [0.82..1.0] of platforms with index % 3 === 1.
   const springPads = platforms
-    .filter((_, index) => index > 0 && index % 3 === 1)
-    .map((platform) => platform.start + Math.round((platform.end - platform.start) * 0.38));
+    .filter((_, index) => index > 0 && index < platforms.length - 1 && index % 3 === 1)
+    .map((platform) => Math.round(platform.start + (platform.end - platform.start) * 0.9));
   const ramps: number[] = []; // The track itself now supplies rideable inclines.
 
   return {

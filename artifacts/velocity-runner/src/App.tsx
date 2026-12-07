@@ -788,7 +788,9 @@ function App() {
         const playerWidth = game.rolling ? PLAYER_WIDTH + 8 : PLAYER_WIDTH;
         const previousBottom = game.y + playerHeight;
         if (game.jumpQueued && game.onGround) {
-          game.vy = -level.jumpPower + Math.min(3, slope * game.vx * .65);
+          // Fast uphill slope jumps give a strong vertical launch needed to reach the high gold routes.
+          const slopeLaunch = Math.max(-6.2, Math.min(2.5, slope * game.vx * 1.15));
+          game.vy = -level.jumpPower + slopeLaunch;
           game.onGround = false;
           if (game.rolling) {
             game.y -= PLAYER_HEIGHT - ROLL_HEIGHT;
@@ -859,7 +861,7 @@ function App() {
           .map((particle) => ({ ...particle, x: particle.x - (particle.x > game.x ? 1 : -1) * .2, y: particle.y - 1.1, life: particle.life - .025 * dt }))
           .filter((particle) => particle.life > 0);
         game.camera = Math.max(0, Math.min(level.finishX - WIDTH + 260, game.x - 250));
-        if (game.y > HEIGHT + 250) {
+        if (game.y > HEIGHT + 340) {
           game.x = game.checkpoint;
           const respawnPlatform = level.platforms.find(platform => game.checkpoint >= platform.start && game.checkpoint < platform.end);
           game.y = (respawnPlatform ? terrainHeight(respawnPlatform, game.checkpoint) : 438) - PLAYER_HEIGHT - 3;
@@ -888,7 +890,12 @@ function App() {
         const level = LEVELS[game.levelIndex];
         game.camera = Math.max(0, Math.min(level.finishX - WIDTH + 260, game.x - 250));
       }
-      game.cameraY += (Math.max(0, Math.min(210, game.y - 420)) - game.cameraY) * .14;
+      const targetCameraY = game.y < 290
+        ? Math.max(-210, game.y - 290)
+        : game.y > 410
+          ? Math.min(310, game.y - 410)
+          : 0;
+      game.cameraY += (targetCameraY - game.cameraY) * .14;
       drawGameScene(context, game, now, statusRef.current);
       frameId = window.requestAnimationFrame(render);
     };
@@ -908,7 +915,7 @@ function App() {
   const bestTimeLabel = record.bestTime === null ? '—' : formatTime(record.bestTime);
   const currentLevel = LEVELS[gameRef.current.levelIndex];
   const stateCopy = status === 'ready'
-    ? 'Skate six magical stages with high roads, low roads, and rolling hills. Jump to the gold upper paths or drop toward the mint lower routes. Hold Down to tuck and carry your speed.'
+    ? 'Skate six magical stages with high roads, low roads, and rolling hills. Build speed downhill and jump off the uphill slopes to launch onto the gold high routes, or drop to the mint low routes. Hold Down to tuck.'
     : status === 'paused'
       ? 'The wind can wait. Your run is held exactly where you left it.'
       : status === 'stage-clear'

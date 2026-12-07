@@ -49,6 +49,17 @@ assert.equal(d.supportingPlatform(clean[1], 608, 438), undefined,
 console.log('PASS held crouch, release, slope momentum, and no overhead snapping');
 
 for (let stage = 0; stage < 6; stage++) {
+  const fullLevel = d.LEVELS[stage];
+  for (const hazard of fullLevel.hazards) {
+    const platform = fullLevel.platforms.find(p => !p.route && hazard.x >= p.start && hazard.x <= p.end);
+    assert.ok(platform && d.isFlatGround(platform, hazard.x, 22),
+      `Stage ${stage + 1}: hazard at x=${hazard.x} must sit on flat ground.`);
+  }
+  for (const springX of fullLevel.springPads) {
+    const platform = fullLevel.platforms.find(p => !p.route && springX >= p.start && springX <= p.end);
+    assert.ok(platform && d.isFlatGround(platform, springX, 22),
+      `Stage ${stage + 1}: spring at x=${springX} must sit on flat ground.`);
+  }
   const level = clean[stage];
   const uppers = level.platforms.filter(p => p.route === 'upper');
   const lowers = level.platforms.filter(p => p.route === 'lower');
@@ -58,16 +69,26 @@ for (let stage = 0; stage < 6; stage++) {
     const entry = level.platforms[section === 0 ? 0 : 3];
     const upper = uppers[section * 2];
     const lower = lowers[section];
+    assert.ok(entry.top - upper.top >= 200, `Stage ${stage + 1}: upper route must be widely spaced above main.`);
+    assert.ok(lower.top - entry.top >= 240, `Stage ${stage + 1}: lower route must be widely spaced below main.`);
+    // Flat-ground jump must NOT reach the upper route.
+    const flatPeakRise = (level.jumpPower * level.jumpPower) / (2 * level.gravity);
+    assert.ok(flatPeakRise < entry.top - upper.top - 30,
+      `Stage ${stage + 1}: flat-ground jump (${flatPeakRise.toFixed(1)}) must not reach upper route (${entry.top - upper.top}).`);
+    // Fast uphill slope jump MUST reach the upper route.
     let reached = false;
-    for (let x = upper.start - 140; x < upper.start + 100 && !reached; x += 15) {
+    const entryLen = entry.end - entry.start;
+    for (let frac = .50; frac <= .76 && !reached; frac += .03) {
+      const x = entry.start + entryLen * frac;
+      if (d.terrainSlope(entry, x) >= -0.1) continue;
       game = d.createGame(stage);
-      game.x = x; game.y = d.terrainHeight(entry, x) - 56; game.vx = 6; game.jumpQueued = true;
-      for (let frame = 1; frame < 90; frame++) {
+      game.x = x; game.y = d.terrainHeight(entry, x) - 56; game.vx = level.speedLimit + 1.5; game.jumpQueued = true;
+      for (let frame = 1; frame < 95; frame++) {
         tick(game, frame, { right: true, jump: frame === 1 }, clean);
         if (game.onGround && game.route === 'upper') { reached = true; break; }
       }
     }
-    assert.ok(reached, `Stage ${stage + 1}, section ${section + 1}: upper route must be reachable.`);
+    assert.ok(reached, `Stage ${stage + 1}, section ${section + 1}: upper route must be reachable via slope jump.`);
     reached = false;
     for (const speed of [3, 6, 8]) {
       game = d.createGame(stage);
@@ -100,7 +121,7 @@ for (let stage = 0; stage < 6; stage++) {
     }
     assert.ok(rejoined, `Stage ${stage + 1}, section ${section + 1}: high route must reconnect.`);
   }
-  console.log(`PASS stage ${stage + 1}: both high/low branches are accessible and reconnect`);
+  console.log(`PASS stage ${stage + 1}: flat-land hazards/springs, slope-jump high route, deep low route`);
 }
 
 for (let stage = 0; stage < 6; stage++) {

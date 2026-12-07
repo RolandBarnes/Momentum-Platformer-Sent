@@ -446,7 +446,7 @@ function drawPlatform(ctx: CanvasRenderingContext2D, platform: Platform, camera:
 function drawRouteSigns(ctx: CanvasRenderingContext2D, level: LevelDefinition, camera: number) {
   for (const index of [0, 3]) {
     const platform = level.platforms[index];
-    const xWorld = platform.start + (platform.end - platform.start) * .52 - 78;
+    const xWorld = platform.start + (platform.end - platform.start) * .58;
     const x = screenX(xWorld, camera);
     if (x < -60 || x > W + 60) continue;
     const y = terrainHeight(platform, xWorld);
@@ -579,16 +579,19 @@ function drawParticles(ctx: CanvasRenderingContext2D, game: GameState) {
 }
 
 type Pose = 'stand' | 'runA' | 'runB' | 'jump' | 'roll';
-// 16-col GBA-style sprite grid; 1 cell = 1 backing pixel (P). Facing right.
+// 16-col sprite grid with twin space buns (odango) and flowing twin tails. Facing right.
+// Top 2 rows sit above game.y so the buns stand proud while skate wheels stay at game.y + 56 (or + 30 crouched).
 const HEAD = [
-  '....dHHhHHd.....',
-  '...dHhHHHHhHd...',
-  '..dHHhHHHHHhHd..',
-  '..HHhSSSSSSHhH..',
-  '..HhSSEeSSEeHH..',
-  '..HHSSmSSSmSHh..',
-  '.dHhSSSSSLSSHH..',
-  '.HhH.SSSSS.HhHd.',
+  '..dHHh....hHHd..',
+  '.dHhHHd..dHHhHd.',
+  '..dTTdHHHHdTTd..',
+  '.hHdHhHHHHhHdHh.',
+  '.HhdHHSSSSSHhdH.',
+  'hH.HhSSEeSSEeHH.',
+  'Hh.HHSSmSSSmSHh.',
+  'H..dHhSSSSSLSSHH',
+  'h..HhH.SSSSS.HhH',
+  'd..hH........Hh.',
 ];
 const spriteRows: Record<Pose, string[]> = {
   stand: [
@@ -606,8 +609,8 @@ const spriteRows: Record<Pose, string[]> = {
   ],
   runA: [
     ...HEAD,
-    '.Hh.YTTyTTY.Hh..',
-    '.HSTTTTTTTTTS...',
+    'hHh.YTTyTTY.Hh..',
+    'H..STTTTTTTTTS..',
     'SS..TTWTTTT..SS.',
     '....tTTTTt...Y..',
     '....JJJJJJJ.....',
@@ -631,36 +634,40 @@ const spriteRows: Record<Pose, string[]> = {
     '..OGOG...OGOG...',
   ],
   jump: [
-    '.S..dHHhHHd..S..',
-    '.SdHhHHHHhHdS...',
-    '.SdHHhHHHHHhHS..',
-    '.YHHhSSSSSSHhY..',
-    '..HhSSEeSSEeHH..',
-    '..HHSSmSSSmSHh..',
-    '.dHhSSSSSLSSHH..',
-    '.HhH.SSSSS.HhHd.',
-    '.Hh.YTTyTTY.Hh..',
-    '.H..TTTTTTT..h..',
-    '....TTWTTTT.....',
-    '....tTTTTTt.....',
-    '....JJJJJJJ.....',
-    '...JJj...jJJ....',
-    '..SS.......SS...',
-    '.WWPPPP..PPPPW..',
-    '...OGOG..OGOG...',
+    '..dHHh....hHHd..',
+    '.dHhHHd..dHHhHd.',
+    '.SdTTdHHHHdTTdS.',
+    '.ShHdHhHHHHhHdS.',
+    '.YHhdHHSSSSSHhY.',
+    'hH.HhSSEeSSEeHH.',
+    'Hh.HHSSmSSSmSHh.',
+    'H..dHhSSSSSLSSHH',
+    'h..HhH.SSSSS.HhH',
+    '...Hh.YTTyTTY.Hh',
+    '...H..TTTTTTT..h',
+    '......TTWTTTT...',
+    '......tTTTTTt...',
+    '......JJJJJJJ...',
+    '.....JJj...jJJ..',
+    '....SS.......SS.',
+    '...WWPPPP..PPPPW',
+    '.....OGOG..OGOG.',
+    '................',
     '................',
   ],
   roll: [
-    '......dHHhHHd...',
-    '.hd..dHhHHHHhd..',
-    'HhHHdHhSSSSSHHd.',
-    '.HhHHHSEeSEeSH..',
-    '..HhHHSSmSLmSY..',
-    '...YTTTyTTTTSS..',
-    '..JJJJtTWTTS....',
-    '.SSJJJJJJSSS....',
-    'PPPPWSS..WPPPP..',
-    'OGOG.......OGOG.',
+    '....dHHh..hHHd..',
+    '...dHhHHddHHhHd.',
+    '.hd.dTTdHHdTTd..',
+    'hHHHdhHSSSSSHHd.',
+    'Hh.HHHSEeSEeSH..',
+    'H..HhHHSSmSLmSY.',
+    '....YTTTyTTTTSS.',
+    '...JJJJtTWTTS...',
+    '..SSJJJJJJSSS...',
+    '.PPPPWSS..WPPPP.',
+    '.OGOG.......OGOG',
+    '................',
   ],
 };
 
@@ -681,7 +688,7 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
   const centerX = screenX(game.x, game.camera);
   const left = centerX - 25;
   const bob = running && Math.floor(now / 110) % 2 ? P : 0;
-  const top = game.y + (pose === 'roll' ? 0 : bob);
+  const top = game.y - 2 * P + (pose === 'roll' ? P : bob);
   const rows = spriteRows[pose];
   ctx.save();
   if (game.vx < -.1) {

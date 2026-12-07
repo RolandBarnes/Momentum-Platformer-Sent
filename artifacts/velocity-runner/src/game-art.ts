@@ -1,4 +1,4 @@
-import { LEVELS, terrainHeight, railHeight, type Platform, type Rail, type GameState, type LevelDefinition } from './game-data';
+import { actFinishX, LEVELS, terrainHeight, railHeight, type Platform, type Rail, type GameState, type LevelDefinition } from './game-data';
 
 const W = 1000;
 const H = 560;
@@ -788,11 +788,11 @@ function drawCheckpoint(ctx: CanvasRenderingContext2D, xWorld: number, top: numb
   block(ctx, x - 7, top - 3, 15, 3, '#263148');
 }
 
-function drawFinish(ctx: CanvasRenderingContext2D, level: LevelDefinition, camera: number, pal: Palette) {
-  const x = screenX(level.finishX, camera);
+function drawFinish(ctx: CanvasRenderingContext2D, level: LevelDefinition, camera: number, pal: Palette, finishX = level.finishX) {
+  const x = screenX(finishX, camera);
   if (x < -60 || x > W + 60) return;
-  const finishPlatform = level.platforms.find(platform => !platform.route && level.finishX >= platform.start && level.finishX <= platform.end);
-  const ground = finishPlatform ? terrainHeight(finishPlatform, level.finishX) : 438;
+  const finishPlatform = level.platforms.find(platform => !platform.route && finishX >= platform.start && finishX <= platform.end);
+  const ground = finishPlatform ? terrainHeight(finishPlatform, finishX) : 438;
   block(ctx, x - 4, ground - 124, 8, 124, pal.trim);
   block(ctx, x + 44, ground - 124, 8, 124, pal.trim);
   block(ctx, x + 3, ground - 124, 42, 8, pal.accent);
@@ -1086,8 +1086,9 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
     ctx.translate(centerX * 2, 0);
     ctx.scale(-1, 1);
   }
-  // 2x2 sub-pixel detail shader: lit top-left, shaded bottom-right, dark rim
-  // where the silhouette ends, plus material-specific texture per cell.
+  // 32-bit-era sprite pass: layered palette ramps, hard silhouette rims,
+  // half-pixel highlights, and material-specific dither for hair, skin, cloth,
+  // belt metal, jewelry, stockings, and skate hardware.
   const at = (r: number, c: number) => (rows[r] && spriteColors[rows[r][c]] ? rows[r][c] : '.');
   for (let row = 0; row < rows.length; row += 1) {
     const line = rows[row];
@@ -1102,16 +1103,36 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
       if (dn === '.') fb(ctx, px, py + F, P, F, rim);
       if (rt === '.') fb(ctx, px + F, py, F, P, shadeOf(color));
       if (up === '.' && ch !== 'E') fb(ctx, px, py, F, F, lightOf(color));
-      if (ch === 'H') fb(ctx, px + ((row + col) % 2) * F, py + F, F, F, (row + col) % 3 ? '#d89a3e' : '#ffe08a');
-      else if (ch === 'h') fb(ctx, px, py, F, F, '#fffbe0');
-      else if (ch === 'T' && (row + col) % 3 === 0) fb(ctx, px + F, py + F, F, F, '#ff94cc');
-      else if (ch === 'J') { fb(ctx, px + F, py + F, F, F, '#8f6ac4'); if (row % 2 === 0) fb(ctx, px, py, F, F, '#dbc1ff'); }
-      else if (ch === 'A') { fb(ctx, px, py, P, F, '#fff4fc'); fb(ctx, px + F, py + F, F, F, '#ff52a8'); }
-      else if (ch === 'B') { fb(ctx, px, py + F, P, F, '#241b31'); }
-      else if (ch === 'b') { fb(ctx, px, py, P, P, '#fff1a1'); }
-      else if (ch === 'K') { fb(ctx, px + F, py + F, F, F, '#ff7ec4'); if ((row + col) % 2 === 0) fb(ctx, px, py, F, F, '#ffe6f4'); }
-      else if (ch === 'k') { fb(ctx, px, py + F, P, F, '#c92e7d'); }
-      else if (ch === 'P') { fb(ctx, px, py + F, P, F, '#ffb8df'); if (col % 2) fb(ctx, px + F, py, F, F, '#ff52a8'); }
+      if (ch === 'H') {
+        fb(ctx, px + ((row + col) % 2) * F, py + F, F, F, (row + col) % 3 ? '#d89a3e' : '#ffe08a');
+        if ((row + col) % 4 === 0) fb(ctx, px + F, py, F, F, '#fff0ad');
+      } else if (ch === 'h') fb(ctx, px, py, F, F, '#fffbe0');
+      else if (ch === 'T') {
+        if ((row + col) % 3 === 0) fb(ctx, px + F, py + F, F, F, '#ff94cc');
+        if (row % 2 === 0 && col % 3 === 0) fb(ctx, px, py, F, F, '#ffb2da');
+      } else if (ch === 'J') {
+        fb(ctx, px + F, py + F, F, F, '#8060b4');
+        if (row % 2 === 0) fb(ctx, px, py, F, F, '#dbc1ff');
+        if (row % 3 === 0 && col % 2 === 0) fb(ctx, px + F, py, F, F, '#c9a8ff');
+      } else if (ch === 'A') {
+        fb(ctx, px, py, P, F, '#fff4fc');
+        fb(ctx, px + F, py + F, F, F, '#ff52a8');
+      } else if (ch === 'B') {
+        fb(ctx, px, py + F, P, F, '#241b31');
+        if (col % 2 === 0) fb(ctx, px, py, F, F, '#867483');
+      } else if (ch === 'b') {
+        fb(ctx, px, py, P, P, '#fff1a1');
+        fb(ctx, px + F, py + F, F, F, '#e1a942');
+      } else if (ch === 'K') {
+        fb(ctx, px + F, py + F, F, F, '#ff7ec4');
+        if ((row + col) % 2 === 0) fb(ctx, px, py, F, F, '#ffe6f4');
+        if (col % 3 === 0) fb(ctx, px + F, py, F, F, '#ffa8d4');
+      } else if (ch === 'k') fb(ctx, px, py + F, P, F, '#c92e7d');
+      else if (ch === 'P') {
+        fb(ctx, px, py + F, P, F, '#e7cfe1');
+        if (col % 2) fb(ctx, px + F, py, F, F, '#ffb8df');
+        if (col % 3 === 0) fb(ctx, px, py, F, F, '#fffafd');
+      }
       else if (ch === 'E') { fb(ctx, px, py, F, F, '#fffbf2'); }
       else if (ch === 'e') fb(ctx, px, py + F, P, F, '#3a9fc0');
       else if (ch === 'S' && lf === 'E') fb(ctx, px, py + F, F, F, '#f2a0a6');
@@ -1185,11 +1206,10 @@ export function drawGameScene(ctx: CanvasRenderingContext2D, game: GameState, no
   }
   for (const checkpointX of level.checkpoints) {
     const platform = findPlatform(level, checkpointX);
-    if (platform) drawCheckpoint(ctx, checkpointX, terrainHeight(platform, checkpointX), game.camera, pal, Math.abs(game.checkpoint - checkpointX) < 40);
+    const active = game.actIndex === 1 || game.checkpoint >= checkpointX;
+    if (platform) drawCheckpoint(ctx, checkpointX, terrainHeight(platform, checkpointX), game.camera, pal, active);
   }
-  const current = findPlatform(level, game.checkpoint);
-  if (current) drawCheckpoint(ctx, game.checkpoint, terrainHeight(current, game.checkpoint), game.camera, pal, true);
-  drawFinish(ctx, level, game.camera, pal);
+  drawFinish(ctx, level, game.camera, pal, actFinishX(level, game.actIndex));
   drawGargoyles(ctx, game, now);
   drawCoins(ctx, game, pal, now);
   drawParticles(ctx, game);

@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
+  actFinishX,
+  actStartX,
   boostThreshold,
   createGame as createLevelGame,
   LEVELS,
+  nextActPosition,
   PARCELS_PER_LIFE,
   PLAYER_HEIGHT,
   PLAYER_WIDTH,
@@ -646,7 +649,11 @@ function App() {
       boostActive: g.boostActive,
       onRail: g.railId !== null,
       trickCombo: g.trickCombo,
-      progress: progressOverride ?? Math.min(100, (g.x / level.finishX) * 100),
+      progress: progressOverride ?? Math.min(
+        100,
+        ((g.x - actStartX(level, g.actIndex)) /
+          Math.max(1, actFinishX(level, g.actIndex) - actStartX(level, g.actIndex))) * 100,
+      ),
     });
   }, []);
 
@@ -661,7 +668,8 @@ function App() {
 
   const advanceStage = useCallback(() => {
     const completedStage = gameRef.current;
-    const nextLevelIndex = completedStage.levelIndex + 1;
+    const nextAct = nextActPosition(completedStage.levelIndex, completedStage.actIndex);
+    if (!nextAct) return;
     stageEntry.current = {
       score: completedStage.score,
       elapsed: completedStage.elapsed,
@@ -670,12 +678,13 @@ function App() {
       lifeProgress: completedStage.lifeProgress,
     };
     const nextGame = createLevelGame(
-      nextLevelIndex,
+      nextAct.levelIndex,
       completedStage.score,
       completedStage.elapsed,
       completedStage.lives,
       completedStage.parcels,
       completedStage.lifeProgress,
+      nextAct.actIndex,
     );
     gameRef.current = nextGame;
     inputRef.current = { left: false, right: false, jump: false, roll: false, trick: false };
@@ -684,15 +693,24 @@ function App() {
   }, [changeStatus, syncHudFromGame]);
 
   const retryStage = useCallback(() => {
+    if (statusRef.current === 'gameover') {
+      startRun(0);
+      return;
+    }
     const entry = stageEntry.current;
-    const lives = statusRef.current === 'gameover' ? STARTING_LIVES : Math.max(1, entry.lives);
-    const parcels = statusRef.current === 'gameover' ? 0 : entry.parcels;
-    const nextGame = createLevelGame(gameRef.current.levelIndex, entry.score, entry.elapsed, lives, parcels, entry.lifeProgress);
+    const nextGame = createLevelGame(
+      gameRef.current.levelIndex,
+      entry.score,
+      entry.elapsed,
+      Math.max(1, entry.lives),
+      entry.parcels,
+      entry.lifeProgress,
+    );
     gameRef.current = nextGame;
     inputRef.current = { left: false, right: false, jump: false, roll: false, trick: false };
     syncHudFromGame(nextGame, 0);
     changeStatus('playing');
-  }, [changeStatus, syncHudFromGame]);
+  }, [changeStatus, startRun, syncHudFromGame]);
 
   const togglePause = useCallback(() => {
     if (statusRef.current === 'playing') changeStatus('paused');
@@ -715,7 +733,7 @@ function App() {
 
   const finishRun = useCallback((finalGame: GameState) => {
     syncHudFromGame(finalGame, 100);
-    if (finalGame.levelIndex < LEVELS.length - 1) {
+    if (finalGame.actIndex === 0 || finalGame.levelIndex < LEVELS.length - 1) {
       changeStatus('stage-clear');
       return;
     }
@@ -805,6 +823,7 @@ function App() {
 
       if (statusNow === 'playing') {
         const level = LEVELS[game.levelIndex];
+        const currentActFinish = actFinishX(level, game.actIndex);
         const dt = game.lastFrame === 0 ? 1 : Math.min(2.5, (now - game.lastFrame) / 16.67);
         game.lastFrame = now;
         game.elapsed += dt / 60;
@@ -1137,7 +1156,7 @@ function App() {
           }
         }
         for (const checkpoint of level.checkpoints) {
-          if (game.x > checkpoint + 20) game.checkpoint = checkpoint;
+          if (game.x >= checkpoint - 10) game.checkpoint = checkpoint;
         }
         game.particles = game.particles
           .map((particle) => ({ ...particle, x: particle.x - (particle.x > game.x ? 1 : -1) * .2, y: particle.y - 1.1, life: particle.life - .025 * dt }))
@@ -1145,7 +1164,7 @@ function App() {
         game.callouts = game.callouts
           .map((c) => ({ ...c, y: c.y - .65 * dt, life: c.life - .022 * dt }))
           .filter((c) => c.life > 0);
-        game.camera = Math.max(0, Math.min(level.finishX - WIDTH + 260, game.x - 250));
+        game.camera = Math.max(0, Math.min(currentActFinish - WIDTH + 260, game.x - 250));
         if (game.y > HEIGHT + 340) {
           game.lives = Math.max(0, game.lives - 1);
           game.parcels = 0;
@@ -1165,8 +1184,8 @@ function App() {
             game.invulnerable = 75;
           }
         }
-        if (game.x >= level.finishX) {
-          game.x = level.finishX;
+        if (game.x >= currentActFinish) {
+          game.x = currentActFinish;
           finishRef.current(game);
         }
         if (now - lastHudAt > 80) {
@@ -1176,7 +1195,7 @@ function App() {
       } else {
         game.lastFrame = 0;
         const level = LEVELS[game.levelIndex];
-        game.camera = Math.max(0, Math.min(level.finishX - WIDTH + 260, game.x - 250));
+        game.camera = Math.max(0, Math.min(actFinishX(level, game.actIndex) - WIDTH + 260, game.x - 250));
       }
       const targetCameraY = game.y < 290
         ? Math.max(-210, game.y - 290)
@@ -1202,15 +1221,21 @@ function App() {
 
   const bestTimeLabel = record.bestTime === null ? '—' : formatTime(record.bestTime);
   const currentLevel = LEVELS[gameRef.current.levelIndex];
+  const currentGame = gameRef.current;
+  const nextActLabel = currentGame.actIndex === 0
+    ? 'ACT 2'
+    : currentGame.levelIndex < LEVELS.length - 1
+      ? `LEVEL ${currentGame.levelIndex + 2} · ACT 1`
+      : 'CAMPAIGN COMPLETE';
   const stateCopy = status === 'ready'
-    ? 'Skate 9 stages with grind rails, rail tricks, and speed Boost Mode. Collect Star Parcels to lower your Boost threshold and earn a 1UP at 100!'
+    ? 'Skate 9 levels with 2 acts each. Every level has one checkpoint between its acts. Collect Star Parcels to lower your Boost threshold and earn a 1UP at 100!'
     : status === 'paused'
       ? 'HOLD IT! YOUR RUN IS PAUSED RIGHT WHERE YOU LEFT OFF.'
       : status === 'gameover'
-        ? 'OUT OF LIVES! HIT RETRY TO JUMP BACK IN WITH 3 FRESH LIVES.'
+        ? 'OUT OF LIVES! RETRY TO RESTART THE CAMPAIGN AT LEVEL 1 WITH 3 LIVES.'
         : status === 'stage-clear'
-          ? `STAGE CLEAR! NEXT STOP: ${LEVELS[Math.min(currentLevel.number, LEVELS.length - 1)].title.toUpperCase()}. YOUR LIVES AND STAR PARCELS CARRY OVER.`
-          : 'ALL NINE DELIVERIES COMPLETE! CITY, BEDROOM, FOREST, TWINKLE FROST, SAND OASIS, LEVITATED RUIN, AIRSHIP FORTRESS, PRISM CIRCUIT, AND NIGHT PALACE CLEARED!';
+          ? `ACT ${currentGame.actIndex + 1} CLEAR! NEXT: ${nextActLabel === 'ACT 2' ? `${currentLevel.title.toUpperCase()} · ACT 2` : nextActLabel}. YOUR LIVES AND STAR PARCELS CARRY OVER.`
+          : 'ALL 18 ACTS COMPLETE! EVERY LEVEL AND BOTH ACTS CLEARED!';
 
   return (
     <main className="runner-shell" data-testid="game-screen">
@@ -1220,7 +1245,7 @@ function App() {
             <div className="brand-mark" aria-hidden="true">★</div>
             <div>
               <div className="brand-name">STARLETTER EXPRESS</div>
-              <div className="brand-kicker" data-testid="status-level">ACT {currentLevel.number}/{LEVELS.length} · {currentLevel.title.toUpperCase()}</div>
+              <div className="brand-kicker" data-testid="status-level">LEVEL {currentLevel.number}/{LEVELS.length} · ACT {currentGame.actIndex + 1}/2 · {currentLevel.title.toUpperCase()}</div>
             </div>
           </div>
           <div className="top-note"><span className="live-dot" /> 32-BIT SKYWAY BATTLE EDITION</div>
@@ -1281,7 +1306,7 @@ function App() {
             <div className="state-screen" data-testid={`overlay-${status}`}>
               <div className="state-card">
                 <div className="sb-ribbon">
-                  <span>{status === 'gameover' ? 'KO · TRY AGAIN' : status === 'won' ? 'ALL CLEAR' : status === 'stage-clear' ? `ACT ${currentLevel.number} CLEAR` : status === 'paused' ? 'PAUSED' : 'ACT 01 · READY'}</span>
+                  <span>{status === 'gameover' ? 'KO · RETURN TO LEVEL 1' : status === 'won' ? 'ALL CLEAR' : status === 'stage-clear' ? `LEVEL ${currentLevel.number} · ACT ${currentGame.actIndex + 1} CLEAR` : status === 'paused' ? 'PAUSED' : 'LEVEL 01 · ACT 1/2 READY'}</span>
                   <span>♥×{hud.lives}</span>
                 </div>
                 {(status === 'won' || status === 'stage-clear') ? (
@@ -1297,7 +1322,7 @@ function App() {
                     </div>
                     <div style={{ height: 16 }} />
                     <button type="button" className="primary-action" data-testid={status === 'won' ? 'button-retry' : 'button-next-stage'} onClick={status === 'won' ? () => startRun() : advanceStage}>
-                      <span>{status === 'won' ? 'PLAY AGAIN' : `NEXT: ACT ${currentLevel.number + 1}`}</span><span className="action-arrow" aria-hidden="true">▶</span>
+                      <span>{status === 'won' ? 'PLAY AGAIN' : `NEXT: ${nextActLabel}`}</span><span className="action-arrow" aria-hidden="true">▶</span>
                     </button>
                   </>
                 ) : status === 'gameover' ? (
@@ -1307,11 +1332,11 @@ function App() {
                     <div className="record-strip">
                       <span>SCORE <strong>{hud.score}</strong></span>
                       <span className="record-divider" />
-                      <span>ACT <strong>{currentLevel.number}/{LEVELS.length}</strong></span>
+                      <span>LEVEL <strong>{currentLevel.number}/{LEVELS.length} · ACT {currentGame.actIndex + 1}/2</strong></span>
                     </div>
                     <div style={{ height: 16 }} />
                     <button type="button" className="primary-action" data-testid="button-gameover-retry" onClick={retryStage}>
-                      <span>RETRY ACT {currentLevel.number}</span><span className="action-arrow" aria-hidden="true">▶</span>
+                      <span>RESTART AT LEVEL 1</span><span className="action-arrow" aria-hidden="true">▶</span>
                     </button>
                   </>
                 ) : (
@@ -1337,7 +1362,7 @@ function App() {
                     </button>
                     {status === 'paused' && (
                       <div className="secondary-row">
-                        <button type="button" className="quiet-action" data-testid="button-restart-paused" onClick={retryStage}>RETRY ACT</button>
+                        <button type="button" className="quiet-action" data-testid="button-restart-paused" onClick={retryStage}>RETRY LEVEL</button>
                       </div>
                     )}
                     {status === 'ready' && (
@@ -1353,7 +1378,7 @@ function App() {
             </div>
           )}
         </section>
-        <ol className="stage-map" aria-label="Nine delivery stages">
+        <ol className="stage-map" aria-label="Nine levels, each with two acts">
           {LEVELS.map((level, index) => (
             <li key={level.number} className={index === gameRef.current.levelIndex ? 'stage-current' : index < gameRef.current.levelIndex || status === 'won' ? 'stage-complete' : ''} data-testid={`stage-${level.number}`}>
               <button
@@ -1361,9 +1386,9 @@ function App() {
                 className="stage-select"
                 onClick={() => startRun(index)}
                 disabled={status !== 'ready' && status !== 'won'}
-                aria-label={`Start at Act ${level.number}: ${level.title}`}
+                aria-label={`Start at Level ${level.number}: ${level.title}`}
               >
-                <b>ACT {String(level.number).padStart(2, '0')}</b><span>{level.title}</span>
+                <b>LEVEL {String(level.number).padStart(2, '0')}</b><span>{level.title} · 2 ACTS</span>
               </button>
             </li>
           ))}

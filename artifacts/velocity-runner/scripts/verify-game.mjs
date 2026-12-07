@@ -14,14 +14,14 @@ const loopBody = ts.transpile(app.slice(start, end), { target: ts.ScriptTarget.E
 const step = new Function(
   'game', 'now', 'inputRef', 'finishRef', 'gameOverRef', 'LEVELS',
   'PLAYER_HEIGHT', 'PLAYER_WIDTH', 'ROLL_HEIGHT', 'PARCELS_PER_LIFE', 'WIDTH', 'HEIGHT',
-  'terrainHeight', 'terrainSlope', 'supportingPlatform', 'railHeight', 'railSlope', 'boostThreshold',
+  'terrainHeight', 'terrainSlope', 'supportingPlatform', 'railHeight', 'railSlope', 'boostThreshold', 'actFinishX',
   loopBody,
 );
 const tick = (game, frame, inputs, levels = d.LEVELS, finish = () => {}, gameOver = () => {}) =>
   step(game, frame * 16.67, { current: { left: false, right: false, jump: false, roll: false, trick: false, ...inputs } },
     { current: finish }, { current: gameOver }, levels,
     d.PLAYER_HEIGHT, d.PLAYER_WIDTH, d.ROLL_HEIGHT, d.PARCELS_PER_LIFE, 1000, 560,
-    d.terrainHeight, d.terrainSlope, d.supportingPlatform, d.railHeight, d.railSlope, d.boostThreshold);
+     d.terrainHeight, d.terrainSlope, d.supportingPlatform, d.railHeight, d.railSlope, d.boostThreshold, d.actFinishX);
 const clean = structuredClone(d.LEVELS);
 for (const level of clean) { level.hazards = []; level.springPads = []; }
 
@@ -63,6 +63,25 @@ assert.equal(d.LEVELS[5].theme, 'levitated-ruin');
 assert.equal(d.LEVELS[6].theme, 'airship-fortress');
 assert.ok(d.LEVELS[5].enemies.length >= 5, 'Levitated Ruin must have multiple gargoyles.');
 assert.equal(d.LEVELS.slice(0, 4).some(level => level.enemies.length > 0), false);
+for (const level of d.LEVELS) {
+  assert.equal(level.checkpoints.length, 1, `${level.title} must have exactly one checkpoint.`);
+  assert.ok(level.actSplitX > level.platforms[0].start && level.actSplitX < level.finishX);
+  assert.equal(d.actFinishX(level, 0), level.checkpoints[0], `${level.title} Act 1 must end at its checkpoint.`);
+  assert.equal(d.actFinishX(level, 1), level.finishX, `${level.title} Act 2 must reach the level finish.`);
+}
+assert.deepEqual(d.nextActPosition(0, 0), { levelIndex: 0, actIndex: 1 });
+assert.deepEqual(d.nextActPosition(0, 1), { levelIndex: 1, actIndex: 0 });
+assert.equal(d.nextActPosition(d.LEVELS.length - 1, 1), null);
+assert.match(app, /if \(statusRef\.current === 'gameover'\) \{\s*startRun\(0\)/,
+  'Retrying after Game Over must restart Level 1.');
+for (let stage = 0; stage < d.LEVELS.length; stage++) {
+  const level = d.LEVELS[stage];
+  const actTwo = d.createGame(stage, 0, 0, 3, 0, 0, 1);
+  assert.equal(actTwo.actIndex, 1);
+  assert.equal(actTwo.x, level.actSplitX, `${level.title} Act 2 must begin at its checkpoint.`);
+  assert.ok(actTwo.coins.every(coin => coin.x >= level.actSplitX), 'Act 2 must not respawn Act 1 parcels.');
+}
+console.log('PASS 9 levels with 2 acts each, one midpoint checkpoint, and campaign restart on Game Over');
 
 // Verify 3 starting lives, 100 Star Parcels = 1UP, and 5-parcel drop on hazard hit.
 game = d.createGame(0);
@@ -191,7 +210,7 @@ for (let stage = 0; stage < d.LEVELS.length; stage++) {
     for (let frac = .50; frac <= .76 && !reached; frac += .03) {
       const x = entry.start + entryLen * frac;
       if (d.terrainSlope(entry, x) >= -0.1) continue;
-      game = d.createGame(stage);
+      game = d.createGame(stage, 0, 0, d.STARTING_LIVES, 0, 0, section === 0 ? 0 : 1);
       game.x = x; game.y = d.terrainHeight(entry, x) - 56; game.vx = level.speedLimit + 1.5; game.jumpQueued = true;
       for (let frame = 1; frame < 95; frame++) {
         tick(game, frame, { right: true, jump: frame === 1 }, clean);
@@ -201,7 +220,7 @@ for (let stage = 0; stage < d.LEVELS.length; stage++) {
     assert.ok(reached, `Stage ${stage + 1}, section ${section + 1}: upper route must be reachable via slope jump.`);
     reached = false;
     for (const speed of [3, 6, 8]) {
-      game = d.createGame(stage);
+      game = d.createGame(stage, 0, 0, d.STARTING_LIVES, 0, 0, section === 0 ? 0 : 1);
       game.x = entry.end - 35; game.y = d.terrainHeight(entry, game.x) - 56; game.vx = speed;
       for (let frame = 1; frame < 120; frame++) {
         tick(game, frame, { right: true }, clean);
@@ -210,7 +229,7 @@ for (let stage = 0; stage < d.LEVELS.length; stage++) {
       if (reached) break;
     }
     assert.ok(reached, `Stage ${stage + 1}, section ${section + 1}: lower route must catch a missed jump.`);
-    game = d.createGame(stage);
+    game = d.createGame(stage, 0, 0, d.STARTING_LIVES, 0, 0, section === 0 ? 0 : 1);
     game.x = lower.end - 65; game.y = d.terrainHeight(lower, game.x) - 56;
     game.route = 'lower'; game.vx = 5; game.jumpQueued = true;
     let rejoined = false;
@@ -220,7 +239,7 @@ for (let stage = 0; stage < d.LEVELS.length; stage++) {
     }
     assert.ok(rejoined, `Stage ${stage + 1}, section ${section + 1}: low route must reconnect.`);
     const lastUpper = uppers[section * 2 + 1];
-    game = d.createGame(stage);
+    game = d.createGame(stage, 0, 0, d.STARTING_LIVES, 0, 0, section === 0 ? 0 : 1);
     game.x = lastUpper.end - 25;
     game.y = d.terrainHeight(lastUpper, game.x) - 56;
     game.route = 'upper'; game.vx = 6;
@@ -235,22 +254,25 @@ for (let stage = 0; stage < d.LEVELS.length; stage++) {
 }
 
 for (let stage = 0; stage < d.LEVELS.length; stage++) {
-  let passed = false;
-  strategies: for (const edgeAt of [10, 30, 60, 90]) for (const hazardAt of [30, 70, 110, 160]) {
-    game = d.createGame(stage);
-    let done = false;
-    for (let frame = 1; frame < 3600 && !done; frame++) {
-      const level = d.LEVELS[stage];
-      const platform = d.supportingPlatform(level, game.x, game.y + (game.rolling ? 30 : 56));
-      const jump = game.onGround && (level.hazards.some(h => h.x > game.x - 10 && h.x - game.x < hazardAt) ||
-        (platform && platform.end < level.finishX && platform.end - game.x < edgeAt));
-      game.jumpQueued = Boolean(jump);
-      tick(game, frame, { right: true, jump }, d.LEVELS, () => { done = true; });
+  const level = d.LEVELS[stage];
+  for (const actIndex of [0, 1]) {
+    const targetFinish = d.actFinishX(level, actIndex);
+    let passed = false;
+    strategies: for (const edgeAt of [10, 30, 60, 90]) for (const hazardAt of [30, 70, 110, 160]) {
+      game = d.createGame(stage, 0, 0, 3, 0, 0, actIndex);
+      let done = false;
+      for (let frame = 1; frame < 3600 && !done; frame++) {
+        const platform = d.supportingPlatform(level, game.x, game.y + (game.rolling ? 30 : 56));
+        const jump = game.onGround && (level.hazards.some(h => h.x > game.x - 10 && h.x - game.x < hazardAt && h.x < targetFinish) ||
+          (platform && platform.end < targetFinish && platform.end - game.x < edgeAt));
+        game.jumpQueued = Boolean(jump);
+        tick(game, frame, { right: true, jump }, d.LEVELS, () => { done = true; });
+      }
+      if (done) { passed = true; break strategies; }
     }
-    if (done) { passed = true; break strategies; }
+    assert.ok(passed, `Level ${stage + 1} Act ${actIndex + 1} must finish with live hazards and springs.`);
+    console.log(`PASS level ${stage + 1} act ${actIndex + 1}: finish reached with live hazards and springs`);
   }
-  assert.ok(passed, `Stage ${stage + 1} finish must be reachable with live hazards and springs.`);
-  console.log(`PASS stage ${stage + 1}: finish reached with live hazards and springs`);
 }
 
 // Smoke-test every theme and sprite pose without requiring a browser or GPU.
@@ -274,20 +296,24 @@ const context = new Proxy({}, {
   set(target, property, value) { target[property] = value; return true; },
 });
 for (let stage = 0; stage < d.LEVELS.length; stage++) {
-  for (const progress of [0, .5, 1]) {
-    for (const pose of [
-      { vx: 0, onGround: true, rolling: false },
-      { vx: 7, onGround: true, rolling: false },
-      { vx: 7, onGround: true, rolling: true },
-      { vx: -5, onGround: false, rolling: false },
-    ]) {
-      const sample = { ...d.createGame(stage), ...pose };
-      sample.x = 92 + progress * (d.LEVELS[stage].finishX - 92);
-      sample.camera = Math.max(0, sample.x - 250);
-      sample.cameraY = pose.rolling ? 100 : 0;
-      drawGameScene(context, sample, 1200, 'playing');
+  for (const actIndex of [0, 1]) {
+    for (const progress of [0, .5, 1]) {
+      for (const pose of [
+        { vx: 0, onGround: true, rolling: false },
+        { vx: 7, onGround: true, rolling: false },
+        { vx: 7, onGround: true, rolling: true },
+        { vx: -5, onGround: false, rolling: false },
+      ]) {
+        const sample = { ...d.createGame(stage, 0, 0, 3, 0, 0, actIndex), ...pose };
+        const level = d.LEVELS[stage];
+        const startX = d.actStartX(level, actIndex);
+        sample.x = startX + progress * (d.actFinishX(level, actIndex) - startX);
+        sample.camera = Math.max(0, sample.x - 250);
+        sample.cameraY = pose.rolling ? 100 : 0;
+        drawGameScene(context, sample, 1200, 'playing');
+      }
     }
   }
 }
 assert.ok(drawingCalls > 1000, 'Renderer should actually draw the scene.');
-console.log('PASS all nine art themes and skating/crouching/jumping poses at three camera positions');
+console.log('PASS all nine art themes, both acts, and skating/crouching/jumping poses at three camera positions');

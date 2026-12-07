@@ -26,3 +26,9 @@ The main character should be an original gyaru wearing roller skates with Sailor
 **Why:** The user explicitly specified these core Sonic-inspired mechanics and level rules.
 
 **How to apply:** Preserve held crouching, wide vertical route separation, slope-jump high paths, flat-land spikes/springs, Star Parcels + 3 lives + 5-parcel drop, grind rails + rail tricks, and parcel-scaled Boost Mode.
+
+Each of the nine themed levels has exactly two acts and exactly one checkpoint, placed at the Act 1/Act 2 transition. Clearing Act 1 continues into Act 2 of that level; clearing Act 2 advances to the next themed level. Retrying after Game Over restarts the campaign at Level 1 with 3 lives.
+
+**Why:** The user explicitly requested two acts per level, one checkpoint per level, and a return to the first level after Game Over.
+
+**How to apply:** Keep the checkpoint and act transition at the same point. Do not add extra checkpoint markers or act segments; keep the Game Over retry pointed at Level 1.

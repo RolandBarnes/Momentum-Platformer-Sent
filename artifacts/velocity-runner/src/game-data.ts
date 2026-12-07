@@ -114,11 +114,13 @@ export type LevelDefinition = {
   springPads: number[];
   ramps: number[];
   checkpoints: number[];
+  actSplitX: number;
   finishX: number;
 };
 
 export type GameState = {
   levelIndex: number;
+  actIndex: 0 | 1;
   route: Route;
   x: number;
   y: number;
@@ -530,9 +532,10 @@ function buildLevel(seed: LevelSeed, number: number): LevelDefinition {
   const rails = buildRails(platforms, branches);
   const enemies = buildEnemies(platforms, seed.theme);
   const finishX = platforms[platforms.length - 1].end - 110;
-  const checkpoints = platforms
-    .filter((_, index) => index > 1 && index < platforms.length - 2 && index % 3 === 0)
-    .map((platform) => platform.start + 72);
+  const splitPlatform = platforms[Math.floor(platforms.length / 2)];
+  const actSplitX = Math.round(splitPlatform.start + (splitPlatform.end - splitPlatform.start) * 0.51);
+  // Exactly one checkpoint per level: the Act 1 / Act 2 transition.
+  const checkpoints = [actSplitX];
   // Place springs strictly on the flat exit [0.82..1.0] of platforms with index % 3 === 1.
   const springPads = platforms
     .filter((_, index) => index > 0 && index < platforms.length - 1 && index % 3 === 1)
@@ -574,11 +577,26 @@ function buildLevel(seed: LevelSeed, number: number): LevelDefinition {
     springPads,
     ramps,
     checkpoints,
+    actSplitX,
     finishX,
   };
 }
 
 export const LEVELS = levelSeeds.map((seed, index) => buildLevel(seed, index + 1));
+export function actStartX(level: LevelDefinition, actIndex: 0 | 1): number {
+  return actIndex === 0 ? level.platforms[0].start + 92 : level.actSplitX;
+}
+export function actFinishX(level: LevelDefinition, actIndex: 0 | 1): number {
+  return actIndex === 0 ? level.actSplitX : level.finishX;
+}
+export function nextActPosition(
+  levelIndex: number,
+  actIndex: 0 | 1,
+  levelCount = LEVELS.length,
+): { levelIndex: number; actIndex: 0 | 1 } | null {
+  if (actIndex === 0) return { levelIndex, actIndex: 1 };
+  return levelIndex < levelCount - 1 ? { levelIndex: levelIndex + 1, actIndex: 0 } : null;
+}
 export const PLAYER_WIDTH = 34;
 export const PLAYER_HEIGHT = 56;
 export const ROLL_HEIGHT = 30;
@@ -592,14 +610,19 @@ export function createGame(
   lives = STARTING_LIVES,
   parcels = 0,
   lifeProgress = 0,
+  actIndex: 0 | 1 = 0,
 ): GameState {
   const level = LEVELS[levelIndex];
-  const spawnX = level.platforms[0].start + 92;
+  const spawnX = actStartX(level, actIndex);
+  const spawnPlatform = level.platforms.find(platform =>
+    !platform.route && spawnX >= platform.start && spawnX <= platform.end,
+  ) ?? level.platforms[0];
   return {
     levelIndex,
+    actIndex,
     route: "main",
     x: spawnX,
-    y: terrainHeight(level.platforms[0], spawnX) - PLAYER_HEIGHT,
+    y: terrainHeight(spawnPlatform, spawnX) - PLAYER_HEIGHT,
     vx: 0,
     vy: 0,
     onGround: true,
@@ -617,14 +640,18 @@ export function createGame(
     parcels,
     lifeProgress,
     lives,
-    coins: level.coins.map(([x, y]) => ({ x, y, taken: false })),
-    enemies: level.enemies.map(e => ({ ...e, x: e.baseX, y: e.baseY, vx: 0, defeated: false })),
+    coins: level.coins
+      .filter(([x]) => actIndex === 0 ? x < level.actSplitX : x >= level.actSplitX)
+      .map(([x, y]) => ({ x, y, taken: false })),
+    enemies: level.enemies
+      .filter(e => actIndex === 0 ? e.baseX < level.actSplitX : e.baseX >= level.actSplitX)
+      .map(e => ({ ...e, x: e.baseX, y: e.baseY, vx: 0, defeated: false })),
     droppedParcels: [],
     afterimages: [],
     callouts: [],
-    camera: 0,
+    camera: Math.max(0, spawnX - 250),
     cameraY: 0,
-    checkpoint: spawnX,
+    checkpoint: actIndex === 0 ? spawnX : level.actSplitX,
     invulnerable: 0,
     particles: [],
     lastFrame: 0,

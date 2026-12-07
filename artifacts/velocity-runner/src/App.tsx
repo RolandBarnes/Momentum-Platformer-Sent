@@ -5,7 +5,6 @@ import {
   PLAYER_HEIGHT,
   PLAYER_WIDTH,
   ROLL_HEIGHT,
-  type Coin,
   type GameState,
   type Platform,
 } from './game-data';
@@ -18,7 +17,7 @@ type RecordData = { bestTime: number | null; bestScore: number };
 const WIDTH = 1000;
 const HEIGHT = 560;
 const FINISH_X = 4830;
-const STORAGE_KEY = 'velocity-runner-record-v1';
+const STORAGE_KEY = 'starletter-six-stage-record-v1';
 const platforms: Platform[] = [
   { start: 0, end: 760, top: 438 },
   { start: 850, end: 1480, top: 438 },
@@ -603,6 +602,7 @@ function App() {
   const [status, setStatus] = useState<RunStatus>('ready');
   const [hud, setHud] = useState({ time: 0, score: 0, coins: 0, speed: 0, progress: 0 });
   const [record, setRecord] = useState<RecordData>(readRecord);
+  const stageEntry = useRef({ score: 0, elapsed: 0 });
 
   const changeStatus = useCallback((next: RunStatus) => {
     statusRef.current = next;
@@ -610,6 +610,7 @@ function App() {
   }, []);
 
   const startRun = useCallback(() => {
+    stageEntry.current = { score: 0, elapsed: 0 };
     gameRef.current = createLevelGame(0, 0, 0);
     inputRef.current = { left: false, right: false, jump: false, roll: false };
     setHud({ time: 0, score: 0, coins: 0, speed: 0, progress: 0 });
@@ -619,6 +620,7 @@ function App() {
   const advanceStage = useCallback(() => {
     const completedStage = gameRef.current;
     const nextLevelIndex = completedStage.levelIndex + 1;
+    stageEntry.current = { score: completedStage.score, elapsed: completedStage.elapsed };
     gameRef.current = createLevelGame(nextLevelIndex, completedStage.score, completedStage.elapsed);
     inputRef.current = { left: false, right: false, jump: false, roll: false };
     setHud({
@@ -628,6 +630,14 @@ function App() {
       speed: 0,
       progress: 0,
     });
+    changeStatus('playing');
+  }, [changeStatus]);
+
+  const retryStage = useCallback(() => {
+    const entry = stageEntry.current;
+    gameRef.current = createLevelGame(gameRef.current.levelIndex, entry.score, entry.elapsed);
+    inputRef.current = { left: false, right: false, jump: false, roll: false };
+    setHud({ time: entry.elapsed, score: entry.score, coins: Math.floor(entry.score / 100), speed: 0, progress: 0 });
     changeStatus('playing');
   }, [changeStatus]);
 
@@ -677,6 +687,11 @@ function App() {
       Shift: 'roll', x: 'roll', X: 'roll',
     };
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Enter' && statusRef.current === 'stage-clear') {
+        event.preventDefault();
+        advanceStage();
+        return;
+      }
       if (event.key === 'Escape') {
         event.preventDefault();
         togglePause();
@@ -685,7 +700,10 @@ function App() {
       const mapped = keyMap[event.key];
       if (!mapped) return;
       event.preventDefault();
-      if (statusRef.current === 'ready' || statusRef.current === 'won') startRun();
+      if (statusRef.current === 'ready' || statusRef.current === 'won') {
+        if (event.repeat) return;
+        startRun();
+      }
       if (statusRef.current === 'playing') setInput(mapped, true);
     };
     const onKeyUp = (event: KeyboardEvent) => {
@@ -704,7 +722,7 @@ function App() {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [setInput, startRun, togglePause]);
+  }, [advanceStage, setInput, startRun, togglePause]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -730,6 +748,7 @@ function App() {
         game.rollCooldown = Math.max(0, game.rollCooldown - dt);
         game.invulnerable = Math.max(0, game.invulnerable - dt);
         const inputs = inputRef.current;
+        const wasHeight = game.rolling ? ROLL_HEIGHT : PLAYER_HEIGHT;
         const direction = Number(inputs.right) - Number(inputs.left);
         const acceleration = game.onGround ? level.acceleration : level.acceleration * .62;
         if (direction !== 0) {
@@ -751,13 +770,19 @@ function App() {
           }
         }
         if (game.rolling && Math.abs(game.vx) < 3.2) game.rolling = false;
+        const newHeight = game.rolling ? ROLL_HEIGHT : PLAYER_HEIGHT;
+        if (wasHeight !== newHeight) game.y += wasHeight - newHeight;
 
-        const playerHeight = game.rolling ? ROLL_HEIGHT : PLAYER_HEIGHT;
+        let playerHeight = game.rolling ? ROLL_HEIGHT : PLAYER_HEIGHT;
         const playerWidth = game.rolling ? PLAYER_WIDTH + 8 : PLAYER_WIDTH;
         const previousBottom = game.y + playerHeight;
         if (game.jumpQueued && game.onGround) {
           game.vy = inputs.roll ? -(level.jumpPower + 1) : -level.jumpPower;
           game.onGround = false;
+          if (game.rolling) {
+            game.y -= PLAYER_HEIGHT - ROLL_HEIGHT;
+            playerHeight = PLAYER_HEIGHT;
+          }
           game.rolling = false;
           game.jumpQueued = false;
         } else if (!inputs.jump) {
@@ -847,7 +872,6 @@ function App() {
         const level = LEVELS[game.levelIndex];
         game.camera = Math.max(0, Math.min(level.finishX - WIDTH + 260, game.x - 250));
       }
-      drawWorld(context, game, now, statusRef.current);
       drawGameScene(context, game, now, statusRef.current);
       frameId = window.requestAnimationFrame(render);
     };
@@ -865,11 +889,14 @@ function App() {
   };
 
   const bestTimeLabel = record.bestTime === null ? '—' : formatTime(record.bestTime);
+  const currentLevel = LEVELS[gameRef.current.levelIndex];
   const stateCopy = status === 'ready'
-    ? 'A pocket-sized courier, one long skyway, and a whole lot of momentum. Keep your line and catch the light.'
+    ? 'Six magical deliveries. Race from moonlit rooftops to the Night Palace. Each stage brings wider gaps and trickier hazards.'
     : status === 'paused'
       ? 'The wind can wait. Your run is held exactly where you left it.'
-      : 'You made the whole crossing. The route is yours to run again.';
+      : status === 'stage-clear'
+        ? `Letter delivered! Next stop: ${LEVELS[Math.min(currentLevel.number, LEVELS.length - 1)].title}. Your time and sparks carry forward. Roll for extra speed on the longer jumps!`
+        : 'All six letters delivered! You crossed the city, dream room, forest, dunes, circuit, and moonlit palace.';
 
   return (
     <main className="runner-shell" data-testid="game-screen">
@@ -879,7 +906,7 @@ function App() {
               <div className="brand-mark" aria-hidden="true">✦</div>
             <div>
               <div className="brand-name">Starletter Express</div>
-              <div className="brand-kicker">SKYWAY COURIER · ROUTE 01</div>
+              <div className="brand-kicker" data-testid="status-level">STAGE {currentLevel.number}/6 · {currentLevel.title}</div>
             </div>
           </div>
           <div className="top-note"><span className="live-dot" /> Delivering at starlight speed</div>
@@ -909,7 +936,7 @@ function App() {
               </div>
             </div>
             <div className="hud-right">
-              {status !== 'ready' && (
+              {(status === 'playing' || status === 'paused') && (
                 <button
                   type="button"
                   className="pause-button"
@@ -926,13 +953,13 @@ function App() {
             <div className="run-progress-fill" data-testid="progress-route" style={{ width: `${hud.progress}%` }} />
           </div>
 
-          {(status === 'ready' || status === 'paused' || status === 'won') && (
+          {(status === 'ready' || status === 'paused' || status === 'won' || status === 'stage-clear') && (
             <div className="state-screen" data-testid={`overlay-${status}`}>
               <div className="state-card">
-                {status === 'won' ? (
+                {(status === 'won' || status === 'stage-clear') ? (
                   <>
-                    <p className="win-stamp">Crossing complete · parcel delivered</p>
-                    <h1 className="state-title">Made it<br />in a flash.</h1>
+                    <p className="win-stamp">{status === 'won' ? 'All six deliveries complete' : `Stage ${currentLevel.number} complete`}</p>
+                    <h1 className="state-title">{status === 'won' ? <>You’re a<br />star courier!</> : <>Special<br />delivery!</>}</h1>
                     <p className="state-copy">{stateCopy}</p>
                     <div className="record-strip">
                       <span>Run <strong>{formatTime(hud.time)}</strong></span>
@@ -942,8 +969,8 @@ function App() {
                       <span>Best <strong>{bestTimeLabel}</strong></span>
                     </div>
                     <div style={{ height: 20 }} />
-                    <button type="button" className="primary-action" data-testid="button-retry" onClick={startRun}>
-                      <span>Run it again</span><span className="action-arrow" aria-hidden="true">↗</span>
+                    <button type="button" className="primary-action" data-testid={status === 'won' ? 'button-retry' : 'button-next-stage'} onClick={status === 'won' ? startRun : advanceStage}>
+                      <span>{status === 'won' ? 'Play all six again' : `Start stage ${currentLevel.number + 1}`}</span><span className="action-arrow" aria-hidden="true">↗</span>
                     </button>
                   </>
                 ) : (
@@ -970,7 +997,7 @@ function App() {
                     </button>
                     {status === 'paused' && (
                       <div className="secondary-row">
-                        <button type="button" className="quiet-action" data-testid="button-restart-paused" onClick={startRun}>Restart route</button>
+                        <button type="button" className="quiet-action" data-testid="button-restart-paused" onClick={retryStage}>Retry this stage</button>
                       </div>
                     )}
                     {status === 'ready' && (
@@ -986,6 +1013,13 @@ function App() {
             </div>
           )}
         </section>
+        <ol className="stage-map" aria-label="Six delivery stages">
+          {LEVELS.map((level, index) => (
+            <li key={level.number} className={index === gameRef.current.levelIndex ? 'stage-current' : index < gameRef.current.levelIndex || status === 'won' ? 'stage-complete' : ''} data-testid={`stage-${level.number}`}>
+              <b>{String(level.number).padStart(2, '0')}</b><span>{level.title}</span>
+            </li>
+          ))}
+        </ol>
 
         <div className="control-dock" aria-label="Touch game controls">
           <div className="touch-cluster">

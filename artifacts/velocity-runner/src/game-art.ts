@@ -70,7 +70,7 @@ function drawCity(ctx: CanvasRenderingContext2D, camera: number, now: number) {
     const y = 28 + ((i * 47) % 205);
     block(ctx, x, y, i % 4 === 0 ? 6 : 3, 3, i % 3 ? '#cbd5ef' : '#f9dc9d');
   }
-  drawMoon(ctx, 790 - camera * .045, 116, true, Math.floor(now / 500));
+  drawMoon(ctx, 790 - camera * .045, 116, false, Math.floor(now / 500));
   for (let i = 0; i < 13; i += 1) {
     const x = repeatX(i * 126 - 8, camera, .16, 1560) - 120;
     const width = 66 + (i % 3) * 18;
@@ -444,7 +444,7 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
     ctx.scale(-1, 1);
   }
   if (pose === 'roll') {
-    const y = top + 26;
+    const y = top + 1;
     block(ctx, centerX - 25, y + 7, 50, 21, '#49364f');
     block(ctx, centerX - 21, y, 42, 25, '#ef83ad');
     block(ctx, centerX - 14, y - 4, 27, 27, '#f7e8d5');

@@ -1,0 +1,1 @@
+- [Game art direction](game-art-direction.md) — User-approved handheld pixel-art direction and six-stage atmosphere references.

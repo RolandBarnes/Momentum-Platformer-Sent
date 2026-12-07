@@ -1,0 +1,271 @@
+export type LevelTheme =
+  | "city-night"
+  | "star-bedroom"
+  | "forest-dawn"
+  | "desert-day"
+  | "neon-circuit"
+  | "night-palace";
+
+export type HazardKind =
+  | "street"
+  | "toy"
+  | "thorn"
+  | "cactus"
+  | "laser"
+  | "shadow";
+
+export type Platform = { start: number; end: number; top: number };
+export type Coin = { x: number; y: number; taken: boolean };
+export type Hazard = { x: number; kind: HazardKind };
+export type Particle = { x: number; y: number; life: number; color: string };
+
+export type LevelDefinition = {
+  number: number;
+  title: string;
+  setting: string;
+  theme: LevelTheme;
+  difficulty: number;
+  speedLimit: number;
+  acceleration: number;
+  jumpPower: number;
+  gravity: number;
+  hazardKind: HazardKind;
+  platforms: Platform[];
+  coins: [number, number][];
+  hazards: Hazard[];
+  springPads: number[];
+  ramps: number[];
+  checkpoints: number[];
+  finishX: number;
+};
+
+export type GameState = {
+  levelIndex: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  onGround: boolean;
+  rolling: boolean;
+  rollCooldown: number;
+  jumpQueued: boolean;
+  elapsed: number;
+  score: number;
+  coins: Coin[];
+  camera: number;
+  checkpoint: number;
+  invulnerable: number;
+  particles: Particle[];
+  lastFrame: number;
+};
+
+type LevelSeed = {
+  title: string;
+  setting: string;
+  theme: LevelTheme;
+  difficulty: number;
+  speedLimit: number;
+  acceleration: number;
+  jumpPower: number;
+  gravity: number;
+  hazardKind: HazardKind;
+  lengths: number[];
+  gaps: number[];
+  heights: number[];
+  hazardDensity: number;
+};
+
+const levelSeeds: LevelSeed[] = [
+  {
+    title: "Neon Afterglow",
+    setting: "CITY AFTER DARK",
+    theme: "city-night",
+    difficulty: 1,
+    speedLimit: 8.2,
+    acceleration: 0.46,
+    jumpPower: 12.5,
+    gravity: 0.56,
+    hazardKind: "street",
+    lengths: [590, 540, 520, 500, 520, 680],
+    gaps: [82, 96, 112, 120, 132],
+    heights: [438, 438, 422, 438, 410, 438],
+    hazardDensity: 1,
+  },
+  {
+    title: "Ribbon Bedroom",
+    setting: "THE DREAM ROOM",
+    theme: "star-bedroom",
+    difficulty: 2,
+    speedLimit: 8.6,
+    acceleration: 0.47,
+    jumpPower: 12.7,
+    gravity: 0.57,
+    hazardKind: "toy",
+    lengths: [560, 500, 490, 460, 450, 470, 600],
+    gaps: [96, 112, 126, 140, 152, 160],
+    heights: [438, 420, 438, 405, 438, 414, 438],
+    hazardDensity: 1,
+  },
+  {
+    title: "Firstlight Forest",
+    setting: "THE DAWNWOOD",
+    theme: "forest-dawn",
+    difficulty: 3,
+    speedLimit: 8.9,
+    acceleration: 0.49,
+    jumpPower: 13,
+    gravity: 0.58,
+    hazardKind: "thorn",
+    lengths: [540, 470, 455, 430, 420, 435, 560],
+    gaps: [105, 122, 142, 154, 168, 178],
+    heights: [438, 415, 438, 402, 430, 410, 438],
+    hazardDensity: 1.2,
+  },
+  {
+    title: "Mirage Dunes",
+    setting: "THE SUNLIT WASTE",
+    theme: "desert-day",
+    difficulty: 4,
+    speedLimit: 9.2,
+    acceleration: 0.5,
+    jumpPower: 13.1,
+    gravity: 0.59,
+    hazardKind: "cactus",
+    lengths: [550, 440, 420, 410, 395, 405, 570],
+    gaps: [112, 135, 150, 170, 182, 192],
+    heights: [438, 420, 438, 408, 438, 414, 438],
+    hazardDensity: 1.45,
+  },
+  {
+    title: "Prism Circuit",
+    setting: "THE NEON NETWORK",
+    theme: "neon-circuit",
+    difficulty: 5,
+    speedLimit: 9.6,
+    acceleration: 0.52,
+    jumpPower: 13.3,
+    gravity: 0.6,
+    hazardKind: "laser",
+    lengths: [535, 405, 395, 380, 375, 365, 390, 510],
+    gaps: [120, 145, 164, 180, 194, 205, 216],
+    heights: [438, 410, 438, 400, 430, 405, 438, 420],
+    hazardDensity: 1.65,
+  },
+  {
+    title: "Night Palace",
+    setting: "THE MOONLIT PALACE",
+    theme: "night-palace",
+    difficulty: 6,
+    speedLimit: 10,
+    acceleration: 0.54,
+    jumpPower: 13.5,
+    gravity: 0.61,
+    hazardKind: "shadow",
+    lengths: [530, 390, 380, 370, 360, 355, 360, 390, 560],
+    gaps: [126, 154, 174, 190, 205, 218, 228, 238],
+    heights: [438, 412, 438, 398, 426, 404, 438, 408, 438],
+    hazardDensity: 1.9,
+  },
+];
+
+function buildPlatforms(seed: LevelSeed): Platform[] {
+  let cursor = 0;
+  return seed.lengths.map((length, index) => {
+    const platform = {
+      start: cursor,
+      end: cursor + length,
+      top: seed.heights[index] ?? 438,
+    };
+    cursor = platform.end + (seed.gaps[index] ?? 0);
+    return platform;
+  });
+}
+
+function buildCoins(platforms: Platform[], difficulty: number): [number, number][] {
+  return platforms.flatMap((platform, platformIndex) => {
+    const step = 116 - Math.min(22, difficulty * 3);
+    const count = Math.max(2, Math.floor((platform.end - platform.start - 130) / step));
+    return Array.from({ length: count }, (_, index) => {
+      const x = platform.start + 76 + index * step;
+      const arc = [0, 18, 34, 18][(index + platformIndex) % 4];
+      return [x, platform.top - 53 - arc] as [number, number];
+    });
+  });
+}
+
+function buildHazards(
+  platforms: Platform[],
+  density: number,
+  kind: HazardKind,
+): Hazard[] {
+  return platforms.slice(1, -1).flatMap((platform, index) => {
+    const count = Math.max(1, Math.floor(density + ((index + 1) % 3 === 0 ? 1 : 0)));
+    return Array.from({ length: count }, (_, obstacleIndex) => {
+      const fraction = (obstacleIndex + 1) / (count + 1);
+      return { x: platform.start + (platform.end - platform.start) * fraction, kind };
+    });
+  });
+}
+
+function buildLevel(seed: LevelSeed, number: number): LevelDefinition {
+  const platforms = buildPlatforms(seed);
+  const finishX = platforms[platforms.length - 1].end - 110;
+  const checkpoints = platforms
+    .filter((_, index) => index > 1 && index < platforms.length - 2 && index % 3 === 0)
+    .map((platform) => platform.start + 72);
+  const springPads = platforms
+    .filter((_, index) => index > 0 && index % 3 === 1)
+    .map((platform) => platform.start + Math.round((platform.end - platform.start) * 0.38));
+  const ramps = platforms
+    .filter((_, index) => index > 1 && index % 3 === 2)
+    .map((platform) => platform.start + Math.round((platform.end - platform.start) * 0.66));
+
+  return {
+    number,
+    title: seed.title,
+    setting: seed.setting,
+    theme: seed.theme,
+    difficulty: seed.difficulty,
+    speedLimit: seed.speedLimit,
+    acceleration: seed.acceleration,
+    jumpPower: seed.jumpPower,
+    gravity: seed.gravity,
+    hazardKind: seed.hazardKind,
+    platforms,
+    coins: buildCoins(platforms, seed.difficulty),
+    hazards: buildHazards(platforms, seed.hazardDensity, seed.hazardKind),
+    springPads,
+    ramps,
+    checkpoints,
+    finishX,
+  };
+}
+
+export const LEVELS = levelSeeds.map((seed, index) => buildLevel(seed, index + 1));
+export const PLAYER_WIDTH = 34;
+export const PLAYER_HEIGHT = 56;
+export const ROLL_HEIGHT = 30;
+
+export function createGame(levelIndex = 0, score = 0, elapsed = 0): GameState {
+  const level = LEVELS[levelIndex];
+  const spawnX = level.platforms[0].start + 92;
+  return {
+    levelIndex,
+    x: spawnX,
+    y: level.platforms[0].top - PLAYER_HEIGHT,
+    vx: 0,
+    vy: 0,
+    onGround: true,
+    rolling: false,
+    rollCooldown: 0,
+    jumpQueued: false,
+    elapsed,
+    score,
+    coins: level.coins.map(([x, y]) => ({ x, y, taken: false })),
+    camera: 0,
+    checkpoint: spawnX,
+    invulnerable: 0,
+    particles: [],
+    lastFrame: 0,
+  };
+}

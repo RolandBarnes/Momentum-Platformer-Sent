@@ -1,0 +1,523 @@
+import { LEVELS, type GameState, type LevelDefinition } from './game-data';
+
+const W = 1000;
+const H = 560;
+const P = 3.125;
+type Palette = {
+  sky: string; far: string; mid: string; near: string; top: string; side: string;
+  trim: string; accent: string; hazard: string; coin: string;
+};
+
+const palettes: Record<LevelDefinition['theme'], Palette> = {
+  'city-night': { sky: '#111b3a', far: '#23365a', mid: '#31476b', near: '#27334f', top: '#7586a5', side: '#455473', trim: '#a8c5d8', accent: '#f2a8c4', hazard: '#ec7191', coin: '#ffd878' },
+  'star-bedroom': { sky: '#51466f', far: '#79658e', mid: '#a27e9d', near: '#735a82', top: '#efb6c4', side: '#a76588', trim: '#ffe2cd', accent: '#f080ad', hazard: '#b75b8b', coin: '#ffe08a' },
+  'forest-dawn': { sky: '#f5b5a4', far: '#ad796f', mid: '#587d68', near: '#345e55', top: '#a9a96e', side: '#65744b', trim: '#f6d38d', accent: '#f19c79', hazard: '#d66e54', coin: '#ffdf75' },
+  'desert-day': { sky: '#f2bd77', far: '#d98955', mid: '#c77b48', near: '#a85f42', top: '#eab960', side: '#a96a43', trim: '#ffe09a', accent: '#f27b58', hazard: '#58825e', coin: '#fff0a0' },
+  'neon-circuit': { sky: '#111a35', far: '#1d2a4a', mid: '#243655', near: '#172b43', top: '#536b86', side: '#2b405f', trim: '#54e5dc', accent: '#f46dbb', hazard: '#ff53a8', coin: '#ffe278' },
+  'night-palace': { sky: '#111631', far: '#202849', mid: '#29385a', near: '#202947', top: '#8994ae', side: '#4d587d', trim: '#f0d78d', accent: '#d7b8e8', hazard: '#a782c6', coin: '#ffdf83' },
+};
+
+function snap(n: number): number { return Math.floor(n / P) * P; }
+function block(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string) {
+  if (w <= 0 || h <= 0) return;
+  ctx.fillStyle = color;
+  ctx.fillRect(snap(x), snap(y), Math.ceil(w / P) * P, Math.ceil(h / P) * P);
+}
+function poly(ctx: CanvasRenderingContext2D, points: number[][], color: string) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(snap(points[0][0]), snap(points[0][1]));
+  for (let i = 1; i < points.length; i += 1) ctx.lineTo(snap(points[i][0]), snap(points[i][1]));
+  ctx.closePath();
+  ctx.fill();
+}
+function screenX(worldX: number, camera: number, parallax = 1): number {
+  return worldX - camera * parallax;
+}
+function repeatX(world: number, camera: number, parallax: number, span: number): number {
+  const shifted = world - camera * parallax;
+  return ((shifted % span) + span) % span;
+}
+
+function drawMoon(ctx: CanvasRenderingContext2D, x: number, y: number, crescent: boolean, phase: number) {
+  const r = 43;
+  block(ctx, x - 34, y - 38, 68, 75, '#fff0bd');
+  block(ctx, x - 27, y - 44, 53, 86, '#fff0bd');
+  block(ctx, x - 41, y - 27, 82, 53, '#fff0bd');
+  block(ctx, x - 26, y - 31, 46, 56, '#fff7d9');
+  if (crescent) {
+    block(ctx, x + 8, y - 42, 35, 78, palettes['city-night'].sky);
+    block(ctx, x + 2, y - 30, 31, 54, palettes['city-night'].sky);
+  }
+  const eyeY = y - 1;
+  block(ctx, x - 15, eyeY, 5, 8, '#524866');
+  block(ctx, x + 8, eyeY, 5, 8, '#524866');
+  block(ctx, x - 21, y + 9, 7, 3, '#ee9c9d');
+  block(ctx, x + 13, y + 9, 7, 3, '#ee9c9d');
+  block(ctx, x - 4, y + 11, 8, 3, '#bd7480');
+  block(ctx, x - 7, y + 8, 3, 3, '#bd7480');
+  if (phase % 2 === 0) {
+    block(ctx, x - r - 13, y - 27, 6, 6, '#fff0bd');
+    block(ctx, x + r + 5, y + 18, 6, 6, '#fff0bd');
+  }
+}
+
+function drawCity(ctx: CanvasRenderingContext2D, camera: number, now: number) {
+  const sky = palettes['city-night'].sky;
+  block(ctx, 0, 0, W, H, sky);
+  for (let i = 0; i < 24; i += 1) {
+    const x = repeatX(i * 79 + 19, camera, .08, 1250) - 100;
+    const y = 28 + ((i * 47) % 205);
+    block(ctx, x, y, i % 4 === 0 ? 6 : 3, 3, i % 3 ? '#cbd5ef' : '#f9dc9d');
+  }
+  drawMoon(ctx, 790 - camera * .045, 116, true, Math.floor(now / 500));
+  for (let i = 0; i < 13; i += 1) {
+    const x = repeatX(i * 126 - 8, camera, .16, 1560) - 120;
+    const width = 66 + (i % 3) * 18;
+    const height = 105 + (i * 37 % 90);
+    block(ctx, x, 344 - height, width, height + 90, i % 2 ? '#293b61' : '#263552');
+    block(ctx, x + 8, 350 - height, width - 16, 5, '#4b6382');
+    if (i % 3 === 0) block(ctx, x + width / 2 - 3, 326 - height, 6, 24, '#425c80');
+    for (let row = 0; row < 5; row += 1) for (let col = 0; col < 3; col += 1) {
+      if ((row + col + i) % 4 !== 1) block(ctx, x + 12 + col * 17, 360 - height + row * 20, 6, 9, (i + row + col) % 3 ? '#8baec5' : '#edc178');
+    }
+  }
+  block(ctx, 0, 372, W, 188, '#1d2945');
+  block(ctx, 0, 373, W, 4, '#647b9a');
+}
+
+function drawBedroom(ctx: CanvasRenderingContext2D, camera: number, now: number) {
+  block(ctx, 0, 0, W, H, '#64577e');
+  block(ctx, 0, 0, W, 12, '#84708e');
+  // Wallpaper paneling and tiny star motifs.
+  for (let i = 0; i < 12; i += 1) {
+    const x = repeatX(i * 118, camera, .12, 1416) - 100;
+    block(ctx, x, 42, 3, 255, '#8d7695');
+    block(ctx, x + 28, 85 + (i % 3) * 37, 6, 6, '#f6d1ce');
+    block(ctx, x + 34, 82 + (i % 3) * 37, 3, 3, '#f6d1ce');
+    block(ctx, x + 25, 91 + (i % 3) * 37, 3, 3, '#f6d1ce');
+  }
+  // Picture frames and an oversized canopy bed.
+  for (let i = 0; i < 4; i += 1) {
+    const x = repeatX(138 + i * 275, camera, .2, 1100) - 150;
+    block(ctx, x, 110 + (i % 2) * 23, 68, 73, '#d8a5a4');
+    block(ctx, x + 6, 116 + (i % 2) * 23, 56, 61, '#f7d9c6');
+    block(ctx, x + 18, 135 + (i % 2) * 23, 30, 6, '#bb8aaa');
+    block(ctx, x + 29, 124 + (i % 2) * 23, 7, 32, '#bb8aaa');
+  }
+  block(ctx, 622 - camera * .12, 250, 365, 120, '#604c72');
+  block(ctx, 610 - camera * .12, 239, 375, 22, '#d29aad');
+  block(ctx, 645 - camera * .12, 263, 323, 104, '#b783a0');
+  block(ctx, 650 - camera * .12, 266, 112, 31, '#ffe1cf');
+  block(ctx, 776 - camera * .12, 266, 175, 31, '#f0bdc7');
+  block(ctx, 625 - camera * .12, 222, 17, 150, '#e6b1bc');
+  block(ctx, 963 - camera * .12, 218, 16, 154, '#e6b1bc');
+  block(ctx, 634 - camera * .12, 209, 334, 11, '#f3cad0');
+  // Wide satin ribbon loops frame the room; the bow drifts gently.
+  const sway = Math.sin(now * .001) * 5;
+  poly(ctx, [[90, 48], [150, 102], [112 + sway, 170], [88, 142], [124, 105]], '#e98fae');
+  poly(ctx, [[150, 102], [229, 43], [208, 128], [170, 152]], '#f6bfd0');
+  block(ctx, 141 + sway, 96, 19, 18, '#f8d596');
+  for (let i = 0; i < 8; i += 1) block(ctx, 320 + i * 94 - camera * .14, 48 + (i % 3) * 14, 7, 7, '#ffe9c4');
+}
+
+function drawForest(ctx: CanvasRenderingContext2D, camera: number, now: number) {
+  block(ctx, 0, 0, W, H, '#f2b49b');
+  block(ctx, 0, 0, W, 210, '#e99c91');
+  block(ctx, 0, 204, W, 74, '#f1bd9b');
+  // Dawn sun in a square pixel halo.
+  block(ctx, 733 - camera * .04, 101, 104, 104, '#f9d189');
+  block(ctx, 750 - camera * .04, 84, 70, 138, '#f9d189');
+  block(ctx, 716 - camera * .04, 118, 137, 70, '#f9d189');
+  for (let layer = 0; layer < 3; layer += 1) {
+    for (let i = 0; i < 11; i += 1) {
+      const x = repeatX(i * 121 + layer * 37, camera, .1 + layer * .11, 1450) - 130;
+      const y = 296 + layer * 39 + (i % 3) * 12;
+      const crown = 68 + (i % 3) * 17;
+      block(ctx, x + crown * .4, y + 42, 18, 115, layer === 0 ? '#785e55' : '#4e5848');
+      block(ctx, x, y, crown, 69, layer === 0 ? '#ba786c' : layer === 1 ? '#688265' : '#3e705b');
+      block(ctx, x + 13, y - 15, crown - 27, 30, layer === 0 ? '#cb8370' : layer === 1 ? '#82936c' : '#548065');
+      block(ctx, x + 20, y + 17, 8, 8, '#e6a47e');
+    }
+  }
+  for (let i = 0; i < 12; i += 1) {
+    const x = repeatX(i * 93 + 40, camera, .25, 1200) - 80;
+    const y = 152 + (i * 29 % 170);
+    block(ctx, x, y, 5, 5, i % 2 ? '#ffe7ad' : '#fff0cf');
+    block(ctx, x - 3, y + 3, 11, 3, '#f2c7a4');
+  }
+}
+
+function drawDesert(ctx: CanvasRenderingContext2D, camera: number, now: number) {
+  block(ctx, 0, 0, W, H, '#e9a765');
+  block(ctx, 0, 0, W, 190, '#f2c17a');
+  block(ctx, 0, 187, W, 64, '#f6d392');
+  block(ctx, 782 - camera * .035, 68, 75, 75, '#fff0b5');
+  block(ctx, 770 - camera * .035, 82, 100, 47, '#fff0b5');
+  for (let layer = 0; layer < 3; layer += 1) {
+    for (let i = 0; i < 7; i += 1) {
+      const x = repeatX(i * 214 - 20, camera, .11 + layer * .12, 1498) - 190;
+      const y = 323 + layer * 46 + (i % 2) * 18;
+      const col = layer === 0 ? '#d58b58' : layer === 1 ? '#c7784c' : '#a95f43';
+      poly(ctx, [[x - 90, y + 49], [x - 52, y + 8], [x + 3, y - 8], [x + 67, y + 11], [x + 122, y + 49], [x + 122, 560], [x - 90, 560]], col);
+      block(ctx, x - 12, y + 7, 48, 4, '#f0b86c');
+    }
+  }
+  // Distant mesas.
+  for (let i = 0; i < 5; i += 1) {
+    const x = repeatX(i * 282 + 20, camera, .18, 1410) - 180;
+    block(ctx, x, 252 + (i % 2) * 23, 126, 18, '#bd714d');
+    block(ctx, x + 14, 270 + (i % 2) * 23, 98, 68, '#c77b50');
+    block(ctx, x + 3, 249 + (i % 2) * 23, 121, 7, '#e5a25f');
+  }
+  for (let i = 0; i < 5; i += 1) {
+    const x = repeatX(i * 247 + 74, camera, .22, 1235) - 100;
+    const y = 323 + (i % 2) * 34;
+    block(ctx, x + 10, y - 42, 18, 46, '#527d58');
+    block(ctx, x, y - 30, 12, 27, '#638b5e');
+    block(ctx, x + 27, y - 25, 12, 22, '#638b5e');
+    block(ctx, x + 4, y - 36, 5, 14, '#8eab6d');
+  }
+  if (now % 6000 < 3000) block(ctx, 118, 105, 18, 3, '#fff0c2');
+}
+
+function drawCircuit(ctx: CanvasRenderingContext2D, camera: number, now: number) {
+  block(ctx, 0, 0, W, H, '#111a34');
+  for (let i = 0; i < 16; i += 1) block(ctx, repeatX(i * 82, camera, .13, 1312) - 50, 0, 2, 337, '#1c2a49');
+  for (let i = 0; i < 9; i += 1) block(ctx, 0, 31 + i * 42, W, 2, '#1c2a49');
+  for (let i = 0; i < 12; i += 1) {
+    const x = repeatX(i * 113 + 23, camera, .2, 1356) - 100;
+    const y = 50 + (i * 37 % 210);
+    const color = i % 2 ? '#3ac9cd' : '#c35a9c';
+    block(ctx, x, y, 64, 3, color);
+    block(ctx, x + 60, y, 3, 34 + (i % 3) * 11, color);
+    block(ctx, x + 53, y + 29 + (i % 3) * 11, 10, 10, color);
+    block(ctx, x + 4, y - 5, 9, 9, '#e5e9db');
+  }
+  for (let i = 0; i < 9; i += 1) {
+    const x = repeatX(i * 147 + 40, camera, .28, 1323) - 130;
+    block(ctx, x, 293, 96, 63, '#202c4b');
+    block(ctx, x + 11, 306, 72, 4, i % 2 ? '#52d6d0' : '#dc62aa');
+    block(ctx, x + 11, 324, 35, 4, '#62728b');
+    block(ctx, x + 11, 339, 53, 4, '#465b76');
+  }
+  const pulse = Math.floor(now / 260) % 2 ? '#55f1dd' : '#e869bb';
+  block(ctx, 750 - camera * .1, 95, 24, 24, pulse);
+  block(ctx, 757 - camera * .1, 102, 10, 10, '#f9e7ae');
+}
+
+function drawPalace(ctx: CanvasRenderingContext2D, camera: number, now: number) {
+  block(ctx, 0, 0, W, H, '#111631');
+  for (let i = 0; i < 24; i += 1) {
+    const x = repeatX(i * 71 + 13, camera, .1, 1278) - 100;
+    const y = 32 + (i * 43 % 214);
+    block(ctx, x, y, 5, 5, i % 4 === 0 ? '#f0d78d' : '#d9d9ee');
+    if (i % 3 === 0) block(ctx, x - 3, y + 6, 11, 3, '#66769b');
+  }
+  drawMoon(ctx, 770 - camera * .045, 118, false, Math.floor(now / 700));
+  for (let i = 0; i < 9; i += 1) {
+    const x = repeatX(i * 157 - 10, camera, .16, 1413) - 130;
+    const width = 72 + (i % 2) * 22;
+    const base = 362;
+    const height = 94 + (i % 4) * 31;
+    block(ctx, x, base - height, width, height + 105, i % 2 ? '#28345b' : '#222c50');
+    block(ctx, x + width / 2 - 4, base - height - 36, 8, 36, '#d5bb79');
+    block(ctx, x + width / 2 - 15, base - height - 8, 30, 8, '#a08e80');
+    block(ctx, x + 9, base - height + 15, 7, 17, '#efcf83');
+    block(ctx, x + width - 17, base - height + 15, 7, 17, '#efcf83');
+    block(ctx, x + width / 2 - 3, base - height + 45, 6, 13, '#bfafd1');
+    block(ctx, x + 4, base - 3, width - 8, 4, '#59688e');
+  }
+  block(ctx, 0, 370, W, 190, '#1a2342');
+}
+
+function drawBackdrop(ctx: CanvasRenderingContext2D, level: LevelDefinition, game: GameState, now: number) {
+  switch (level.theme) {
+    case 'city-night': drawCity(ctx, game.camera, now); break;
+    case 'star-bedroom': drawBedroom(ctx, game.camera, now); break;
+    case 'forest-dawn': drawForest(ctx, game.camera, now); break;
+    case 'desert-day': drawDesert(ctx, game.camera, now); break;
+    case 'neon-circuit': drawCircuit(ctx, game.camera, now); break;
+    case 'night-palace': drawPalace(ctx, game.camera, now); break;
+  }
+}
+
+function findPlatform(level: LevelDefinition, x: number) {
+  return level.platforms.find((platform) => x >= platform.start - 4 && x <= platform.end + 4);
+}
+
+function drawPlatform(ctx: CanvasRenderingContext2D, start: number, end: number, top: number, camera: number, pal: Palette, theme: LevelDefinition['theme']) {
+  const x = screenX(start, camera);
+  const width = end - start;
+  if (x > W + 20 || x + width < -20) return;
+  block(ctx, x, top, width, 11, pal.top);
+  block(ctx, x, top + 11, width, 31, pal.side);
+  block(ctx, x, top, width, 4, pal.trim);
+  block(ctx, x, top + 42, width, 3, '#252d43');
+  const firstTile = Math.max(0, Math.floor((-x) / 62));
+  for (let i = firstTile; x + i * 62 < W; i += 1) {
+    const tx = x + i * 62 + 12;
+    if (theme === 'city-night') {
+      block(ctx, tx, top + 19, 17, 12, '#29324b');
+      block(ctx, tx + 4, top + 22, 4, 5, '#ffd78a');
+    } else if (theme === 'star-bedroom') {
+      block(ctx, tx, top + 18, 25, 4, '#f4c1c8');
+      block(ctx, tx + 8, top + 28, 5, 5, '#ffe9c7');
+    } else if (theme === 'forest-dawn') {
+      block(ctx, tx, top + 18, 15, 5, '#81935e');
+      block(ctx, tx + 10, top + 26, 5, 4, '#c8ad73');
+    } else if (theme === 'desert-day') {
+      block(ctx, tx, top + 17, 22, 4, '#d78e51');
+      block(ctx, tx + 16, top + 28, 8, 4, '#e9ad5d');
+    } else if (theme === 'neon-circuit') {
+      block(ctx, tx, top + 20, 25, 3, pal.trim);
+      block(ctx, tx + 19, top + 23, 3, 9, pal.accent);
+      block(ctx, tx + 5, top + 31, 6, 4, '#b6e5db');
+    } else {
+      block(ctx, tx, top + 17, 22, 4, '#6b789a');
+      block(ctx, tx + 8, top + 28, 5, 5, '#edcf83');
+    }
+  }
+}
+
+function drawHazard(ctx: CanvasRenderingContext2D, xWorld: number, kind: LevelDefinition['hazardKind'], top: number, camera: number, pal: Palette, now: number) {
+  const x = screenX(xWorld, camera);
+  if (x < -50 || x > W + 50) return;
+  if (kind === 'street') {
+    for (let i = 0; i < 3; i += 1) {
+      const sx = x - 20 + i * 15;
+      poly(ctx, [[sx, top], [sx + 8, top - 25], [sx + 16, top]], pal.hazard);
+      block(ctx, sx + 6, top - 19, 4, 7, '#ffd3cc');
+    }
+    block(ctx, x - 22, top - 3, 48, 4, '#6d4467');
+  } else if (kind === 'toy') {
+    block(ctx, x - 17, top - 21, 34, 18, '#cb668b');
+    block(ctx, x - 11, top - 28, 22, 8, '#f5c1a9');
+    block(ctx, x - 13, top - 17, 7, 6, '#ffe1a2');
+    block(ctx, x + 6, top - 17, 7, 6, '#ffe1a2');
+    block(ctx, x - 21, top - 4, 8, 5, '#734a67');
+    block(ctx, x + 13, top - 4, 8, 5, '#734a67');
+  } else if (kind === 'thorn') {
+    for (let i = 0; i < 4; i += 1) {
+      poly(ctx, [[x - 27 + i * 14, top], [x - 20 + i * 14, top - 23 - (i % 2) * 6], [x - 13 + i * 14, top]], i % 2 ? '#43805d' : '#d47d67');
+      block(ctx, x - 19 + i * 14, top - 18 - (i % 2) * 6, 3, 7, '#f4c992');
+    }
+  } else if (kind === 'cactus') {
+    block(ctx, x - 7, top - 36, 14, 36, '#4e8159');
+    block(ctx, x - 19, top - 26, 12, 8, '#5c9160');
+    block(ctx, x - 19, top - 26, 6, 16, '#5c9160');
+    block(ctx, x + 7, top - 20, 12, 8, '#5c9160');
+    block(ctx, x + 13, top - 20, 6, 15, '#5c9160');
+    block(ctx, x - 2, top - 30, 3, 9, '#9cba79');
+  } else if (kind === 'laser') {
+    const active = Math.floor(now / 500) % 3 !== 0;
+    block(ctx, x - 20, top - 7, 40, 7, '#364965');
+    block(ctx, x - 16, top - 34, 8, 30, '#657895');
+    block(ctx, x + 8, top - 34, 8, 30, '#657895');
+    block(ctx, x - 10, top - 29, 20, 4, '#e661a9');
+    if (active) block(ctx, x - 5, top - 27, 10, 28, '#ff63b4');
+  } else {
+    block(ctx, x - 19, top - 11, 38, 11, '#4c4167');
+    block(ctx, x - 14, top - 24, 28, 17, '#76628d');
+    block(ctx, x - 7, top - 29, 14, 8, '#b9a0ca');
+    block(ctx, x - 10, top - 19, 5, 4, '#f0d78d');
+    block(ctx, x + 5, top - 19, 5, 4, '#f0d78d');
+  }
+}
+
+function drawSpring(ctx: CanvasRenderingContext2D, xWorld: number, top: number, camera: number, pal: Palette) {
+  const x = screenX(xWorld, camera);
+  if (x < -40 || x > W + 40) return;
+  block(ctx, x - 21, top - 12, 42, 11, pal.accent);
+  block(ctx, x - 16, top - 15, 32, 4, pal.trim);
+  block(ctx, x - 12, top - 21, 5, 6, pal.trim);
+  block(ctx, x - 3, top - 24, 5, 9, pal.trim);
+  block(ctx, x + 6, top - 21, 5, 6, pal.trim);
+  block(ctx, x - 17, top - 2, 34, 3, '#394056');
+}
+
+function drawRamp(ctx: CanvasRenderingContext2D, xWorld: number, top: number, camera: number, pal: Palette) {
+  const x = screenX(xWorld, camera);
+  if (x < -150 || x > W + 50) return;
+  poly(ctx, [[x - 8, top], [x + 94, top - 51], [x + 94, top], [x - 8, top]], pal.accent);
+  poly(ctx, [[x + 9, top - 4], [x + 82, top - 42], [x + 82, top - 4]], pal.trim);
+  block(ctx, x + 34, top - 27, 27, 4, '#fff1ce');
+}
+
+function drawCheckpoint(ctx: CanvasRenderingContext2D, xWorld: number, top: number, camera: number, pal: Palette, active: boolean) {
+  const x = screenX(xWorld, camera);
+  if (x < -30 || x > W + 30) return;
+  block(ctx, x - 2, top - 53, 5, 53, '#35445e');
+  block(ctx, x + 3, top - 51, 26, 17, active ? pal.accent : '#8796a7');
+  block(ctx, x + 7, top - 47, 5, 5, pal.trim);
+  block(ctx, x + 16, top - 47, 5, 5, pal.trim);
+  block(ctx, x + 25, top - 47, 2, 5, pal.trim);
+  block(ctx, x - 7, top - 3, 15, 3, '#263148');
+}
+
+function drawFinish(ctx: CanvasRenderingContext2D, level: LevelDefinition, camera: number, pal: Palette) {
+  const x = screenX(level.finishX, camera);
+  if (x < -60 || x > W + 60) return;
+  const ground = level.platforms[level.platforms.length - 1].top;
+  block(ctx, x - 4, ground - 124, 8, 124, pal.trim);
+  block(ctx, x + 44, ground - 124, 8, 124, pal.trim);
+  block(ctx, x + 3, ground - 124, 42, 8, pal.accent);
+  block(ctx, x + 3, ground - 116, 42, 25, '#34415c');
+  block(ctx, x + 9, ground - 109, 30, 4, pal.trim);
+  for (let row = 0; row < 4; row += 1) for (let col = 0; col < 5; col += 1) {
+    block(ctx, x + 5 + col * 9, ground - 78 + row * 9, 9, 9, (row + col) % 2 === 0 ? '#f6e6c8' : '#51536c');
+  }
+  block(ctx, x + 8, ground - 35, 29, 4, pal.accent);
+}
+
+function drawCoins(ctx: CanvasRenderingContext2D, game: GameState, pal: Palette, now: number) {
+  for (let i = 0; i < game.coins.length; i += 1) {
+    const coin = game.coins[i];
+    if (coin.taken) continue;
+    const x = screenX(coin.x, game.camera);
+    if (x < -20 || x > W + 20) continue;
+    const y = coin.y + Math.sin(now * .004 + i * .85) * 3;
+    block(ctx, x - 7, y - 10, 14, 20, '#9c643e');
+    block(ctx, x - 5, y - 10, 10, 17, pal.coin);
+    block(ctx, x - 2, y - 7, 4, 11, '#fff2b9');
+    block(ctx, x + 4, y - 7, 2, 10, '#e4a64e');
+  }
+}
+
+function drawParticles(ctx: CanvasRenderingContext2D, game: GameState) {
+  for (const particle of game.particles) {
+    const x = screenX(particle.x, game.camera);
+    const life = Math.max(0, Math.min(1, particle.life));
+    ctx.globalAlpha = life;
+    block(ctx, x - 3, particle.y - 3, 6, 6, particle.color);
+    block(ctx, x - 1, particle.y - 7, 3, 3, particle.color);
+  }
+  ctx.globalAlpha = 1;
+}
+
+type Pose = 'stand' | 'runA' | 'runB' | 'jump' | 'roll';
+const spriteRows: Record<Exclude<Pose, 'roll'>, string[]> = {
+  stand: [
+    '......RR........', '.....RRRR.......', '.....HHHHH......', '....HHSSSHH.....',
+    '....HSESSHH.....', '....HHSSSHH.....', '.....HSHHH.......', '...RR.HHCC.......',
+    '....R.CCCC......', '......CCCCC.....', '.....CCKCC.......', '.....CCCCC.......',
+    '......CCC........', '.....LL.LL.......', '.....LL.LL.......', '....BBB.BBB......',
+    '....BBB.BBB......', '...RRR...RRR.....',
+  ],
+  runA: [
+    '......RR........', '.....RRRR.......', '.....HHHHH......', '....HHSSSHH.....',
+    '....HSESSHH.....', '....HHSSSHH.....', '.....HSHHH.......', '...RR.HHCC.......',
+    '....R.CCCC......', '......CCCCC.....', '.....CCKCC.......', '.....CCCCC.......',
+    '......CCC........', '....LL...LL......', '...LL.....LL.....', '...BBB....BBB....',
+    '..BBB......BBB...', '.RRR..........RRR',
+  ],
+  runB: [
+    '......RR........', '.....RRRR.......', '.....HHHHH......', '....HHSSSHH.....',
+    '....HSESSHH.....', '....HHSSSHH.....', '.....HSHHH.......', '...RR.HHCC.......',
+    '....R.CCCC......', '......CCCCC.....', '.....CCKCC.......', '.....CCCCC.......',
+    '......CCC........', '......LL.LL......', '.....LL...LL.....', '....BBB....BBB...',
+    '...BBB......BBB..', '..RRR..........RRR',
+  ],
+  jump: [
+    '......RR........', '.....RRRR.......', '.....HHHHH......', '....HHSSSHH.....',
+    '....HSESSHH.....', '....HHSSSHH.....', '.....HSHHH.......', '..RRR.HHCC.RR....',
+    '.RR...CCCC...RR..', '......CCCCC.....', '.....CCKCC.......', '.....CCCCC.......',
+    '......CCC........', '......LL.LL......', '.....LL...LL.....', '....BBB....BBB...',
+    '....BBB....BBB...', '...RRR....RRR....',
+  ],
+};
+
+const spriteColors: Record<string, string> = {
+  R: '#ef83ad', H: '#49364f', S: '#ffd2b4', E: '#302b43', C: '#f7e8d5',
+  K: '#db6091', L: '#47506d', B: '#f0c567',
+};
+
+function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, status: string) {
+  const running = game.onGround && Math.abs(game.vx) > .38;
+  const pose: Pose = game.rolling ? 'roll' : !game.onGround ? 'jump' : running ? (Math.floor(now / 95) % 2 ? 'runA' : 'runB') : 'stand';
+  const centerX = screenX(game.x, game.camera);
+  const left = centerX - 25;
+  const top = game.y + (running ? Math.sin(now * .025) * 2 : 0);
+  ctx.save();
+  if (game.vx < -.1) {
+    ctx.translate(centerX * 2, 0);
+    ctx.scale(-1, 1);
+  }
+  if (pose === 'roll') {
+    const y = top + 26;
+    block(ctx, centerX - 25, y + 7, 50, 21, '#49364f');
+    block(ctx, centerX - 21, y, 42, 25, '#ef83ad');
+    block(ctx, centerX - 14, y - 4, 27, 27, '#f7e8d5');
+    block(ctx, centerX + 4, y + 1, 13, 13, '#ffd2b4');
+    block(ctx, centerX + 12, y + 4, 4, 5, '#302b43');
+    block(ctx, centerX - 20, y - 7, 12, 7, '#ef83ad');
+    block(ctx, centerX - 28, y + 18, 13, 5, '#f0c567');
+    ctx.restore();
+    return;
+  }
+  const rows = spriteRows[pose];
+  for (let row = 0; row < rows.length; row += 1) {
+    const line = rows[row];
+    for (let col = 0; col < line.length; col += 1) {
+      const color = spriteColors[line[col]];
+      if (!color) continue;
+      block(ctx, left + col * P, top + row * P, P, P, color);
+    }
+  }
+  // Courier satchel, clasp, hair highlight and face sparkle.
+  block(ctx, left + 2 * P, top + 8 * P, 4 * P, 4 * P, '#8c638c');
+  block(ctx, left + 3 * P, top + 9 * P, 2 * P, P, '#f0c567');
+  block(ctx, left + 9 * P, top + 4 * P, P, P, '#fff8dc');
+  if (pose === 'jump') {
+    block(ctx, left + 2 * P, top + 2 * P, 5, 4, '#f7e8d5');
+    block(ctx, left + 12 * P, top + 2 * P, 5, 4, '#f7e8d5');
+  }
+  if (Math.abs(game.vx) > 5.2 && status === 'playing') {
+    ctx.globalAlpha = .55;
+    block(ctx, left - 15, top + 11 * P, 11, 3, '#fff0cf');
+    block(ctx, left - 24, top + 14 * P, 8, 3, '#efb8cb');
+    ctx.globalAlpha = 1;
+  }
+  if (game.invulnerable > 0 && Math.floor(now / 90) % 2 === 0) {
+    ctx.globalAlpha = .35;
+    block(ctx, left - 3, top - 3, 56, 63, '#fff4dd');
+  }
+  ctx.restore();
+}
+
+export function drawGameScene(ctx: CanvasRenderingContext2D, game: GameState, now: number, status: string): void {
+  const level = LEVELS[game.levelIndex];
+  if (!level) {
+    block(ctx, 0, 0, W, H, '#17203c');
+    return;
+  }
+  const pal = palettes[level.theme];
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  drawBackdrop(ctx, level, game, now);
+  for (const platform of level.platforms) drawPlatform(ctx, platform.start, platform.end, platform.top, game.camera, pal, level.theme);
+
+  for (const rampX of level.ramps) {
+    const platform = findPlatform(level, rampX);
+    if (platform) drawRamp(ctx, rampX, platform.top, game.camera, pal);
+  }
+  for (const springX of level.springPads) {
+    const platform = findPlatform(level, springX);
+    if (platform) drawSpring(ctx, springX, platform.top, game.camera, pal);
+  }
+  for (const hazard of level.hazards) {
+    const platform = findPlatform(level, hazard.x);
+    if (platform) drawHazard(ctx, hazard.x, hazard.kind, platform.top, game.camera, pal, now);
+  }
+  for (const checkpointX of level.checkpoints) {
+    const platform = findPlatform(level, checkpointX);
+    if (platform) drawCheckpoint(ctx, checkpointX, platform.top, game.camera, pal, Math.abs(game.checkpoint - checkpointX) < 40);
+  }
+  const current = findPlatform(level, game.checkpoint);
+  if (current) drawCheckpoint(ctx, game.checkpoint, current.top, game.camera, pal, true);
+  drawFinish(ctx, level, game.camera, pal);
+  drawCoins(ctx, game, pal, now);
+  drawParticles(ctx, game);
+  drawHero(ctx, game, now, status);
+  ctx.restore();
+}

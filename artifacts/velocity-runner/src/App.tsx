@@ -1,10 +1,19 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import {
+  createGame as createLevelGame,
+  LEVELS,
+  PLAYER_HEIGHT,
+  PLAYER_WIDTH,
+  ROLL_HEIGHT,
+  type Coin,
+  type GameState,
+  type Platform,
+} from './game-data';
+import { drawGameScene } from './game-art';
 
-type RunStatus = 'ready' | 'playing' | 'paused' | 'won';
+type RunStatus = 'ready' | 'playing' | 'paused' | 'stage-clear' | 'won';
 type Inputs = { left: boolean; right: boolean; jump: boolean; roll: boolean };
 type RecordData = { bestTime: number | null; bestScore: number };
-type Platform = { start: number; end: number; top: number };
-type Coin = { x: number; y: number; taken: boolean };
 
 const WIDTH = 1000;
 const HEIGHT = 560;
@@ -32,34 +41,6 @@ const coinLocations: [number, number][] = [
 const spikes = [625, 1360, 2040, 2860, 3470, 4260];
 const springPads = [1120, 3230];
 const rampZones = [1835, 3740];
-
-type GameState = {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  onGround: boolean;
-  rolling: boolean;
-  rollCooldown: number;
-  jumpQueued: boolean;
-  elapsed: number;
-  score: number;
-  coins: Coin[];
-  camera: number;
-  checkpoint: number;
-  invulnerable: number;
-  particles: { x: number; y: number; life: number; color: string }[];
-  lastFrame: number;
-};
-
-function createGame(): GameState {
-  return {
-    x: 92, y: 438 - 42, vx: 0, vy: 0, onGround: true, rolling: false,
-    rollCooldown: 0, jumpQueued: false, elapsed: 0, score: 0,
-    coins: coinLocations.map(([x, y]) => ({ x, y, taken: false })),
-    camera: 0, checkpoint: 92, invulnerable: 0, particles: [], lastFrame: 0,
-  };
-}
 
 function readRecord(): RecordData {
   try {
@@ -616,7 +597,7 @@ function drawCourier(ctx: CanvasRenderingContext2D, x: number, y: number, game: 
 
 function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const gameRef = useRef<GameState>(createGame());
+  const gameRef = useRef<GameState>(createLevelGame());
   const inputRef = useRef<Inputs>({ left: false, right: false, jump: false, roll: false });
   const statusRef = useRef<RunStatus>('ready');
   const [status, setStatus] = useState<RunStatus>('ready');
@@ -629,9 +610,24 @@ function App() {
   }, []);
 
   const startRun = useCallback(() => {
-    gameRef.current = createGame();
+    gameRef.current = createLevelGame(0, 0, 0);
     inputRef.current = { left: false, right: false, jump: false, roll: false };
     setHud({ time: 0, score: 0, coins: 0, speed: 0, progress: 0 });
+    changeStatus('playing');
+  }, [changeStatus]);
+
+  const advanceStage = useCallback(() => {
+    const completedStage = gameRef.current;
+    const nextLevelIndex = completedStage.levelIndex + 1;
+    gameRef.current = createLevelGame(nextLevelIndex, completedStage.score, completedStage.elapsed);
+    inputRef.current = { left: false, right: false, jump: false, roll: false };
+    setHud({
+      time: completedStage.elapsed,
+      score: completedStage.score,
+      coins: Math.floor(completedStage.score / 100),
+      speed: 0,
+      progress: 0,
+    });
     changeStatus('playing');
   }, [changeStatus]);
 
@@ -650,10 +646,14 @@ function App() {
     setHud({
       time: finalGame.elapsed,
       score: finalGame.score,
-      coins: finalGame.coins.filter((coin) => coin.taken).length,
+      coins: Math.floor(finalGame.score / 100),
       speed: Math.round(Math.abs(finalGame.vx) * 8),
       progress: 100,
     });
+    if (finalGame.levelIndex < LEVELS.length - 1) {
+      changeStatus('stage-clear');
+      return;
+    }
     const nextRecord: RecordData = {
       bestTime: record.bestTime === null ? finalGame.elapsed : Math.min(record.bestTime, finalGame.elapsed),
       bestScore: Math.max(record.bestScore, finalGame.score),
@@ -662,7 +662,7 @@ function App() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(nextRecord));
     } catch {
-      // The run still completes when storage is unavailable.
+      // The campaign still completes when storage is unavailable.
     }
     changeStatus('won');
   }, [changeStatus, record.bestScore, record.bestTime]);
@@ -713,19 +713,17 @@ function App() {
     let frameId = 0;
     let lastHudAt = 0;
     const render = (now: number) => {
-      const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
-      const bounds = canvas.getBoundingClientRect();
-      const cssWidth = Math.max(320, bounds.width);
-      const cssHeight = Math.max(300, bounds.height);
-      if (canvas.width !== Math.round(cssWidth * pixelRatio) || canvas.height !== Math.round(cssHeight * pixelRatio)) {
-        canvas.width = Math.round(cssWidth * pixelRatio);
-        canvas.height = Math.round(cssHeight * pixelRatio);
+      if (canvas.width !== 320 || canvas.height !== 180) {
+        canvas.width = 320;
+        canvas.height = 180;
       }
       context.setTransform(canvas.width / WIDTH, 0, 0, canvas.height / HEIGHT, 0, 0);
+      context.imageSmoothingEnabled = false;
       const game = gameRef.current;
       const statusNow = statusRef.current;
 
       if (statusNow === 'playing') {
+        const level = LEVELS[game.levelIndex];
         const dt = game.lastFrame === 0 ? 1 : Math.min(2.5, (now - game.lastFrame) / 16.67);
         game.lastFrame = now;
         game.elapsed += dt / 60;
@@ -733,7 +731,7 @@ function App() {
         game.invulnerable = Math.max(0, game.invulnerable - dt);
         const inputs = inputRef.current;
         const direction = Number(inputs.right) - Number(inputs.left);
-        const acceleration = game.onGround ? .48 : .29;
+        const acceleration = game.onGround ? level.acceleration : level.acceleration * .62;
         if (direction !== 0) {
           game.vx += direction * acceleration * dt;
           if (Math.sign(game.vx) !== direction && Math.abs(game.vx) > .5) game.vx += direction * acceleration * dt * .65;
@@ -742,34 +740,36 @@ function App() {
         } else {
           game.vx *= Math.pow(.995, dt);
         }
-        const topSpeed = game.rolling ? 12.2 : 8.4;
+        const topSpeed = level.speedLimit + (game.rolling ? 2.6 : 0);
         game.vx = Math.max(-3.2, Math.min(topSpeed, game.vx));
         if (inputs.roll && game.rollCooldown <= 0 && Math.abs(game.vx) > 1.4) {
           game.rolling = true;
           game.rollCooldown = 10;
-          game.vx = Math.min(12.2, Math.max(6.7, game.vx + (direction >= 0 ? 3.4 : -2.2)));
-          for (let i = 0; i < 7; i += 1) game.particles.push({ x: game.x - 10, y: game.y + 24 + Math.random() * 13, life: .8, color: i % 2 ? '#fff0a5' : '#ffd9ed' });
+          game.vx = Math.min(level.speedLimit + 2.6, Math.max(6.7, game.vx + (direction >= 0 ? 3.4 : -2.2)));
+          for (let i = 0; i < 7; i += 1) {
+            game.particles.push({ x: game.x - 10, y: game.y + 24 + i * 2, life: .8, color: i % 2 ? '#fff0a5' : '#ffd9ed' });
+          }
         }
         if (game.rolling && Math.abs(game.vx) < 3.2) game.rolling = false;
 
-        const playerHeight = game.rolling ? 25 : 42;
-        const playerWidth = game.rolling ? 34 : 25;
+        const playerHeight = game.rolling ? ROLL_HEIGHT : PLAYER_HEIGHT;
+        const playerWidth = game.rolling ? PLAYER_WIDTH + 8 : PLAYER_WIDTH;
         const previousBottom = game.y + playerHeight;
         if (game.jumpQueued && game.onGround) {
-          game.vy = inputs.roll ? -13.6 : -12.7;
+          game.vy = inputs.roll ? -(level.jumpPower + 1) : -level.jumpPower;
           game.onGround = false;
           game.rolling = false;
           game.jumpQueued = false;
         } else if (!inputs.jump) {
           game.jumpQueued = false;
         }
-        game.vy += .58 * dt;
+        game.vy += level.gravity * dt;
         game.vy = Math.min(14, game.vy);
         game.x += game.vx * dt;
         game.y += game.vy * dt;
         game.x = Math.max(22, game.x);
         game.onGround = false;
-        for (const platform of platforms) {
+        for (const platform of level.platforms) {
           const overlapsX = game.x + playerWidth * .48 > platform.start && game.x - playerWidth * .48 < platform.end;
           if (overlapsX && previousBottom <= platform.top + 3 && game.y + playerHeight >= platform.top && game.vy >= 0) {
             game.y = platform.top - playerHeight;
@@ -778,7 +778,7 @@ function App() {
           }
         }
         if (game.onGround) {
-          const ramp = rampZones.find((rampX) => game.x > rampX && game.x < rampX + 100);
+          const ramp = level.ramps.find((rampX) => game.x > rampX && game.x < rampX + 100);
           if (ramp && game.vx > 2.7) {
             game.vy = -10.6;
             game.vx = Math.min(11, game.vx + 1.4);
@@ -786,15 +786,18 @@ function App() {
             game.rolling = false;
           }
         }
-        for (const springX of springPads) {
+        for (const springX of level.springPads) {
           if (Math.abs(game.x - springX) < 27 && game.onGround && game.vx > .5) {
-            game.vy = -15.7;
+            game.vy = -(level.jumpPower + 3);
             game.vx = Math.min(10.5, game.vx + 1);
             game.onGround = false;
           }
         }
 
-        if (game.invulnerable <= 0 && spikes.some((spike) => Math.abs(game.x - spike) < 21 && game.y + playerHeight > (platforms.find((item) => spike >= item.start && spike < item.end)?.top ?? 438) - 21)) {
+        if (game.invulnerable <= 0 && level.hazards.some((hazard) =>
+          Math.abs(game.x - hazard.x) < playerWidth * .75 &&
+          game.y + playerHeight > (level.platforms.find((item) => hazard.x >= item.start && hazard.x < item.end)?.top ?? 438) - 22
+        )) {
           game.x = Math.max(game.checkpoint, game.x - 85);
           game.vx = 2.2;
           game.vy = -7.5;
@@ -811,22 +814,22 @@ function App() {
             for (let i = 0; i < 6; i += 1) game.particles.push({ x: coin.x, y: coin.y, life: 1, color: i % 2 ? '#ffe38a' : '#fff5fb' });
           }
         }
-        for (const checkpoint of [2290, 3980]) {
-          if (game.x > checkpoint + 20) game.checkpoint = checkpoint + 42;
+        for (const checkpoint of level.checkpoints) {
+          if (game.x > checkpoint + 20) game.checkpoint = checkpoint;
         }
         game.particles = game.particles
           .map((particle) => ({ ...particle, x: particle.x - (particle.x > game.x ? 1 : -1) * .2, y: particle.y - 1.1, life: particle.life - .025 * dt }))
           .filter((particle) => particle.life > 0);
-        game.camera = Math.max(0, Math.min(FINISH_X - WIDTH + 260, game.x - 250));
+        game.camera = Math.max(0, Math.min(level.finishX - WIDTH + 260, game.x - 250));
         if (game.y > HEIGHT + 90) {
           game.x = game.checkpoint;
-          game.y = (platforms.find((platform) => game.checkpoint >= platform.start && game.checkpoint < platform.end)?.top ?? 438) - playerHeight - 3;
+          game.y = (level.platforms.find((platform) => game.checkpoint >= platform.start && game.checkpoint < platform.end)?.top ?? 438) - playerHeight - 3;
           game.vx = 2.2;
           game.vy = 0;
           game.invulnerable = 65;
         }
-        if (game.x >= FINISH_X) {
-          game.x = FINISH_X;
+        if (game.x >= level.finishX) {
+          game.x = level.finishX;
           finishRef.current(game);
         }
         if (now - lastHudAt > 90) {
@@ -834,16 +837,18 @@ function App() {
           setHud({
             time: game.elapsed,
             score: game.score,
-            coins: game.coins.filter((coin) => coin.taken).length,
+            coins: Math.floor(game.score / 100),
             speed: Math.round(Math.abs(game.vx) * 8),
-            progress: Math.min(100, (game.x / FINISH_X) * 100),
+            progress: Math.min(100, (game.x / level.finishX) * 100),
           });
         }
       } else {
         game.lastFrame = 0;
-        game.camera = Math.max(0, Math.min(FINISH_X - WIDTH + 260, game.x - 250));
+        const level = LEVELS[game.levelIndex];
+        game.camera = Math.max(0, Math.min(level.finishX - WIDTH + 260, game.x - 250));
       }
       drawWorld(context, game, now, statusRef.current);
+      drawGameScene(context, game, now, statusRef.current);
       frameId = window.requestAnimationFrame(render);
     };
     frameId = window.requestAnimationFrame(render);

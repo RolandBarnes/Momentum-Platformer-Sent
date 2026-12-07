@@ -9,11 +9,11 @@ The user wants original handheld sprite art with a magical-girl/shoujo mood, dra
 
 **How to apply:** Preserve crisp pixel art and original characters, with the richer detail of the user's 32-bit direction. Do not revert to smooth vector scenery or the original muted courier style.
 
-The requested six stage settings, in order, are a city at night, a magical bedroom, a forest at dawn, a daytime desert, a neon digital circuit, and a night palace. The last stage was clarified as atmospheric inspiration from Night Palace in Sonic and the Secret Rings.
+The requested six stage settings, in order, are a city at night, a magical bedroom, a forest at dawn, a snowy winter stage inspired by Twinkle Snow (Sonic Advance 3) and Ice Paradise (Sonic Advance 2), a neon digital circuit, and a night palace (inspired by Night Palace in Sonic and the Secret Rings). The UI should be Sonic Battle–style 32-bit pixel art alongside 32-bit pixel backgrounds.
 
-**Why:** The user specified these settings and wants difficulty to increase through all six stages.
+**Why:** The user specified these settings, replaced Stage 4 with a snowy level, and asked for a Sonic Battle–style 32-bit pixel UI.
 
-**How to apply:** Keep these identities and order when refining art or gameplay. Refer to the conversation's named works as inspiration, not sources of copied assets or layouts.
+**How to apply:** Keep these identities, order, and Sonic Battle 32-bit pixel UI when refining art or gameplay. Refer to the conversation's named works as inspiration, not sources of copied assets or layouts.
 
 The main character should be an original gyaru wearing roller skates with Sailor Moon–style space buns (odango) and twin tails. The user's references are Kotobuki Ran and Super Gals for fashion, Sakura in Cardcaptor Sakura for skating, and Sailor Moon for space buns.
 
@@ -21,8 +21,8 @@ The main character should be an original gyaru wearing roller skates with Sailor
 
 **How to apply:** Preserve gyaru streetwear, twin space buns with hair ties, and visible skates across poses. Treat the named characters as broad inspiration, not exact character designs.
 
-“Rolling” means holding Down to crouch and carry momentum, with slope-driven physics reminiscent of Sonic Advance, not a spinball or repeated boost. Levels should have widely spaced vertical routes where upper routes are harder to reach and require uphill slope jumps, and spikes/springs appear only on flat land.
+“Rolling” means holding Down to crouch and carry momentum, with slope-driven physics reminiscent of Sonic Advance, not a spinball or repeated boost. Levels should have widely spaced vertical routes where upper routes are harder to reach and require uphill slope jumps, and spikes/springs appear only on flat land. Collectibles are Star Parcels (start with 3 lives, 1UP at 100, hitting a hazard drops 5 and loses all held parcels), stages include Sonic Advance 3–style grind rails with Sonic Rush–style button tricks, and Sonic Advance 2–style Boost Mode activates at a speed threshold that lowers as you hold more Star Parcels.
 
-**Why:** The user explicitly clarified the intended movement mechanic, vertical route spacing, slope-jump high routes, and flat-land placement for spikes and springs.
+**Why:** The user explicitly specified these core Sonic-inspired mechanics and level rules.
 
-**How to apply:** Keep held crouching, momentum-based speed, wide vertical route separation, slope-jump access to high paths, and strictly flat ground under every hazard and spring. Do not reintroduce a timed boost under the rolling control.
+**How to apply:** Preserve held crouching, wide vertical route separation, slope-jump high paths, flat-land spikes/springs, Star Parcels + 3 lives + 5-parcel drop, grind rails + rail tricks, and parcel-scaled Boost Mode.

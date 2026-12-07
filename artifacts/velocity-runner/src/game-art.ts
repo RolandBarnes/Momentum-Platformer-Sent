@@ -1,4 +1,4 @@
-import { LEVELS, terrainHeight, type Platform, type GameState, type LevelDefinition } from './game-data';
+import { LEVELS, terrainHeight, railHeight, type Platform, type Rail, type GameState, type LevelDefinition } from './game-data';
 
 const W = 1000;
 const H = 560;
@@ -12,7 +12,7 @@ const palettes: Record<LevelDefinition['theme'], Palette> = {
   'city-night': { sky: '#111b3a', far: '#23365a', mid: '#31476b', near: '#27334f', top: '#7586a5', side: '#455473', trim: '#a8c5d8', accent: '#f2a8c4', hazard: '#ec7191', coin: '#ffd878' },
   'star-bedroom': { sky: '#51466f', far: '#79658e', mid: '#a27e9d', near: '#735a82', top: '#efb6c4', side: '#a76588', trim: '#ffe2cd', accent: '#f080ad', hazard: '#b75b8b', coin: '#ffe08a' },
   'forest-dawn': { sky: '#f5b5a4', far: '#ad796f', mid: '#587d68', near: '#345e55', top: '#a9a96e', side: '#65744b', trim: '#f6d38d', accent: '#f19c79', hazard: '#d66e54', coin: '#ffdf75' },
-  'desert-day': { sky: '#f2bd77', far: '#d98955', mid: '#c77b48', near: '#a85f42', top: '#eab960', side: '#a96a43', trim: '#ffe09a', accent: '#f27b58', hazard: '#58825e', coin: '#fff0a0' },
+  'snow-twinkle': { sky: '#1b2b5c', far: '#4b6ca8', mid: '#78a5db', near: '#5a82bd', top: '#eef8ff', side: '#699ad3', trim: '#7ef5ff', accent: '#ff82c4', hazard: '#74e8ff', coin: '#ffe57a' },
   'neon-circuit': { sky: '#111a35', far: '#1d2a4a', mid: '#243655', near: '#172b43', top: '#536b86', side: '#2b405f', trim: '#54e5dc', accent: '#f46dbb', hazard: '#ff53a8', coin: '#ffe278' },
   'night-palace': { sky: '#111631', far: '#202849', mid: '#29385a', near: '#202947', top: '#8994ae', side: '#4d587d', trim: '#f0d78d', accent: '#d7b8e8', hazard: '#a782c6', coin: '#ffdf83' },
 };
@@ -237,43 +237,71 @@ function drawForest(ctx: CanvasRenderingContext2D, camera: number, now: number) 
   }
 }
 
-function drawDesert(ctx: CanvasRenderingContext2D, camera: number, now: number) {
-  block(ctx, 0, 0, W, H, '#e9a765');
-  skyBands(ctx, 0, ['#8fc0c8', '#b5cdb8', '#e3cfa0', '#f2c17a', '#f6d392'], 50);
-  block(ctx, 782 - camera * .035, 68, 75, 75, '#fff0b5');
-  block(ctx, 770 - camera * .035, 82, 100, 47, '#fff0b5');
-  for (let layer = 0; layer < 3; layer += 1) {
-    for (let i = 0; i < 7; i += 1) {
-      const x = repeatX(i * 214 - 20, camera, .11 + layer * .12, 1498) - 190;
-      const y = 323 + layer * 46 + (i % 2) * 18;
-      const col = layer === 0 ? '#d58b58' : layer === 1 ? '#c7784c' : '#a95f43';
-      poly(ctx, [[x - 90, y + 49], [x - 52, y + 8], [x + 3, y - 8], [x + 67, y + 11], [x + 122, y + 49], [x + 122, 560], [x - 90, 560]], col);
-      block(ctx, x - 12, y + 7, 48, 4, '#f0b86c');
-      fb(ctx, x - 50, y + 10, 50, F, '#f6c982');
-      dither(ctx, x + 30, y + 18, 80, 30, layer === 2 ? '#8f4f3c' : '#b66a45', 3);
-      for (let k = 0; k < 3; k += 1) fb(ctx, x - 40 + k * 40, y + 30 + k * 6, 22, F, '#e9a062');
+function drawSnow(ctx: CanvasRenderingContext2D, camera: number, now: number) {
+  // Twinkle Snow (Sonic Advance 3) + Ice Paradise (Sonic Advance 2) 32-bit pixel winter sky.
+  skyBands(ctx, 0, ['#131e46', '#1e3066', '#2e4c8e', '#4973b8', '#75a6df', '#a6d2f5'], 66);
+  // Shimmering pixel aurora ribbons in cyan, mint, and starlight pink.
+  const wave = Math.floor(now / 180);
+  for (let i = 0; i < 18; i += 1) {
+    const x = repeatX(i * 68, camera, .06, 1224) - 80;
+    const ay = 48 + Math.round(Math.sin(i * .55 + wave * .25) * 20);
+    block(ctx, x, ay, 48, 8, '#74f2e8');
+    dither(ctx, x, ay + 8, 48, 12, '#9ce0ff', 2);
+    if (i % 3 === 0) fb(ctx, x + 8, ay - 4, 28, 4, '#f7a8dc');
+  }
+  // Twinkling winter stars.
+  for (let i = 0; i < 24; i += 1) {
+    const x = repeatX(i * 73 + 17, camera, .07, 1300) - 90;
+    const y = 20 + ((i * 39) % 150);
+    const bright = (i + Math.floor(now / 360)) % 3 === 0;
+    block(ctx, x, y, bright ? 6 : 3, 3, bright ? '#fff8d4' : '#cdeeff');
+    if (bright) block(ctx, x + 1.5, y - 3, 3, 9, '#fff8d4');
+  }
+  // Distant Ice Paradise crystal palace spires & glacial peaks.
+  for (let i = 0; i < 8; i += 1) {
+    const x = repeatX(i * 192 - 20, camera, .12, 1536) - 160;
+    const peakY = 175 + (i % 3) * 26;
+    poly(ctx, [[x, 385], [x + 56, peakY], [x + 114, 385]], '#5882be');
+    poly(ctx, [[x + 56, peakY], [x + 114, 385], [x + 76, 385]], '#3f639e');
+    poly(ctx, [[x + 38, peakY + 46], [x + 56, peakY], [x + 74, peakY + 46]], '#e6f7ff');
+    fb(ctx, x + 54, peakY + 6, F, 44, '#ffffff');
+    if (i % 2 === 0) {
+      // Crystal dome turret.
+      block(ctx, x + 42, peakY - 22, 28, 26, '#84d8f7');
+      block(ctx, x + 48, peakY - 34, 16, 14, '#c8f5ff');
+      block(ctx, x + 54, peakY - 46, 4, 14, '#ffe996');
+      fb(ctx, x + 46, peakY - 16, 6, 10, '#fff4b8');
     }
   }
-  // Distant mesas.
-  for (let i = 0; i < 5; i += 1) {
-    const x = repeatX(i * 282 + 20, camera, .18, 1410) - 180;
-    block(ctx, x, 252 + (i % 2) * 23, 126, 18, '#bd714d');
-    block(ctx, x + 14, 270 + (i % 2) * 23, 98, 68, '#c77b50');
-    block(ctx, x + 3, 249 + (i % 2) * 23, 121, 7, '#e5a25f');
-    for (let k = 0; k < 4; k += 1) fb(ctx, x + 14, 280 + k * 14 + (i % 2) * 23, 98, F, k % 2 ? '#b86e49' : '#d68d5a');
-    dither(ctx, x + 80, 272 + (i % 2) * 23, 32, 64, '#a05c40', 2);
+  // Midground snow-draped pines and Twinkle Snow glowing frost lanterns.
+  for (let i = 0; i < 12; i += 1) {
+    const x = repeatX(i * 116 + 24, camera, .24, 1392) - 100;
+    const baseY = 368 + (i % 2) * 14;
+    block(ctx, x + 19, baseY - 14, 10, 32, '#4d5d86');
+    poly(ctx, [[x, baseY - 10], [x + 24, baseY - 64], [x + 48, baseY - 10]], '#3b6a8c');
+    poly(ctx, [[x + 5, baseY - 38], [x + 24, baseY - 82], [x + 43, baseY - 38]], '#5289ab');
+    poly(ctx, [[x + 12, baseY - 56], [x + 24, baseY - 82], [x + 36, baseY - 56]], '#eef9ff');
+    if (i % 2 === 0) {
+      // Glowing winter festival lantern post.
+      const lx = x + 64;
+      block(ctx, lx, baseY - 52, 4, 62, '#7d98c4');
+      block(ctx, lx - 6, baseY - 62, 16, 14, '#ff88c8');
+      block(ctx, lx - 3, baseY - 59, 10, 8, Math.floor(now / 320 + i) % 2 ? '#fff4b5' : '#8ef5ff');
+      fb(ctx, lx - 8, baseY - 65, 20, 3, '#eef8ff');
+    }
   }
-  for (let i = 0; i < 5; i += 1) {
-    const x = repeatX(i * 247 + 74, camera, .22, 1235) - 100;
-    const y = 323 + (i % 2) * 34;
-    block(ctx, x + 10, y - 42, 18, 46, '#527d58');
-    block(ctx, x, y - 30, 12, 27, '#638b5e');
-    block(ctx, x + 27, y - 25, 12, 22, '#638b5e');
-    block(ctx, x + 4, y - 36, 5, 14, '#8eab6d');
-    for (let k = 0; k < 5; k += 1) fb(ctx, x + 14 + (k % 2) * 6, y - 38 + k * 8, F, F, '#f6f0c8');
-    fb(ctx, x + 24, y - 42, F, 46, '#3d6247');
+  // Snowdrift horizon bank.
+  block(ctx, 0, 372, W, 188, '#c2e2f7');
+  block(ctx, 0, 372, W, 8, '#f4fbff');
+  dither(ctx, 0, 382, W, 16, '#8cbde6', 2);
+  // Falling 32-bit pixel snowflakes.
+  const drift = Math.floor(now / 45);
+  for (let i = 0; i < 28; i += 1) {
+    const sx = repeatX(i * 59 - drift * (1 + (i % 2)), camera, .35, 1180) - 60;
+    const sy = ((i * 43 + drift * (2 + (i % 2))) % 460);
+    const sz = i % 4 === 0 ? 6 : 3;
+    block(ctx, sx, sy, sz, sz, i % 3 === 0 ? '#ffffff' : '#c6f2ff');
   }
-  if (now % 6000 < 3000) block(ctx, 118, 105, 18, 3, '#fff0c2');
 }
 
 function drawCircuit(ctx: CanvasRenderingContext2D, camera: number, now: number) {
@@ -353,7 +381,7 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, level: LevelDefinition, gam
     case 'city-night': drawCity(ctx, game.camera, now); break;
     case 'star-bedroom': drawBedroom(ctx, game.camera, now); break;
     case 'forest-dawn': drawForest(ctx, game.camera, now); break;
-    case 'desert-day': drawDesert(ctx, game.camera, now); break;
+    case 'snow-twinkle': drawSnow(ctx, game.camera, now); break;
     case 'neon-circuit': drawCircuit(ctx, game.camera, now); break;
     case 'night-palace': drawPalace(ctx, game.camera, now); break;
   }
@@ -406,9 +434,10 @@ function drawPlatform(ctx: CanvasRenderingContext2D, platform: Platform, camera:
       } else if (theme === 'forest-dawn') {
         if ((column * 7 + r * 3) % 5 === 0) fb(ctx, cx, ry + (column % 3) * 2, F, F, r < 2 ? '#8e7a4f' : shade);
         if (r === 0 && column % 3 === 0) fb(ctx, cx, top + 11, F, 4 + (column % 2) * 3, '#6d8a4f');
-      } else if (theme === 'desert-day') {
-        if ((column + r * 5) % 7 === 0) fb(ctx, cx, ry + (column % 4), F * 2, F, light);
-        if ((column * 3 + r) % 9 === 0) fb(ctx, cx, ry + 4, F, F, shade);
+      } else if (theme === 'snow-twinkle') {
+        if ((column + r * 3) % 6 === 0) fb(ctx, cx, ry + (column % 3), F * 2, F, '#d4f6ff');
+        if ((column * 2 + r) % 7 === 0) fb(ctx, cx, ry + 4, F, F, '#4a7bb8');
+        if (r === 3 && column % 5 === 0) fb(ctx, cx, top + 62, F, 4 + (column % 3) * 3, '#9beeff');
       } else if (theme === 'neon-circuit') {
         if (r === 2) fb(ctx, cx, ry, F, F, column % 4 === 0 ? pal.trim : shade);
         if (column % 16 === r * 3) fb(ctx, cx, ry - 8, F, 16, '#1d2c4a');
@@ -429,9 +458,9 @@ function drawPlatform(ctx: CanvasRenderingContext2D, platform: Platform, camera:
     } else if (theme === 'forest-dawn') {
       block(ctx, tx, top + 18, 15, 5, '#81935e');
       block(ctx, tx + 10, top + 26, 5, 4, '#c8ad73');
-    } else if (theme === 'desert-day') {
-      block(ctx, tx, top + 17, 22, 4, '#d78e51');
-      block(ctx, tx + 16, top + 28, 8, 4, '#e9ad5d');
+    } else if (theme === 'snow-twinkle') {
+      block(ctx, tx, top + 17, 22, 5, '#b6ecff');
+      block(ctx, tx + 14, top + 27, 9, 6, '#eefaff');
     } else if (theme === 'neon-circuit') {
       block(ctx, tx, top + 20, 25, 3, pal.trim);
       block(ctx, tx + 19, top + 23, 3, 9, pal.accent);
@@ -484,13 +513,15 @@ function drawHazard(ctx: CanvasRenderingContext2D, xWorld: number, kind: LevelDe
       poly(ctx, [[x - 27 + i * 14, top], [x - 20 + i * 14, top - 23 - (i % 2) * 6], [x - 13 + i * 14, top]], i % 2 ? '#43805d' : '#d47d67');
       block(ctx, x - 19 + i * 14, top - 18 - (i % 2) * 6, 3, 7, '#f4c992');
     }
-  } else if (kind === 'cactus') {
-    block(ctx, x - 7, top - 36, 14, 36, '#4e8159');
-    block(ctx, x - 19, top - 26, 12, 8, '#5c9160');
-    block(ctx, x - 19, top - 26, 6, 16, '#5c9160');
-    block(ctx, x + 7, top - 20, 12, 8, '#5c9160');
-    block(ctx, x + 13, top - 20, 6, 15, '#5c9160');
-    block(ctx, x - 2, top - 30, 3, 9, '#9cba79');
+  } else if (kind === 'icicle') {
+    for (let i = 0; i < 3; i += 1) {
+      const sx = x - 21 + i * 15;
+      const peak = 24 + (i === 1 ? 8 : 0);
+      poly(ctx, [[sx, top], [sx + 8, top - peak], [sx + 16, top]], '#74e8ff');
+      poly(ctx, [[sx + 8, top - peak], [sx + 16, top], [sx + 10, top]], '#3f7ac2');
+      block(ctx, sx + 5, top - peak + 6, 3, 9, '#ffffff');
+    }
+    block(ctx, x - 23, top - 4, 48, 5, '#d6f5ff');
   } else if (kind === 'laser') {
     const active = Math.floor(now / 500) % 3 !== 0;
     block(ctx, x - 20, top - 7, 40, 7, '#364965');
@@ -553,18 +584,74 @@ function drawFinish(ctx: CanvasRenderingContext2D, level: LevelDefinition, camer
   block(ctx, x + 8, ground - 35, 29, 4, pal.accent);
 }
 
+function drawRail(ctx: CanvasRenderingContext2D, rail: Rail, camera: number, pal: Palette, now: number) {
+  const x0 = screenX(rail.start, camera);
+  const width = rail.end - rail.start;
+  if (x0 > W + 40 || x0 + width < -40) return;
+  const pulse = Math.floor(now / 140) % 2 === 0;
+  // Support pylons at start and end.
+  for (const endX of [rail.start + 6, rail.end - 10]) {
+    const sx = screenX(endX, camera);
+    const sy = railHeight(rail, endX);
+    block(ctx, sx, sy + 6, 6, 36, '#26294a');
+    fb(ctx, sx, sy + 6, F, 36, '#6476a8');
+  }
+  const railCore = rail.route === 'upper' ? '#ffe052' : '#40e6ff';
+  const railHi = '#ffffff';
+  for (let col = Math.max(0, Math.floor(-x0 / P)); col * P < width && x0 + col * P < W; col += 1) {
+    const wx = rail.start + col * P;
+    const sy = railHeight(rail, wx);
+    const sx = x0 + col * P;
+    block(ctx, sx, sy - 2, P, 8, '#1b1433');
+    block(ctx, sx, sy, P, 5, railCore);
+    fb(ctx, sx, sy, P, F, railHi);
+    if ((col + (pulse ? 0 : 4)) % 8 === 0) fb(ctx, sx, sy + F, P, F, pal.accent);
+  }
+}
+
+function drawStarParcel(ctx: CanvasRenderingContext2D, x: number, y: number, color: string) {
+  block(ctx, x - 8, y - 9, 16, 18, '#26173e');
+  block(ctx, x - 6, y - 7, 12, 14, color);
+  block(ctx, x - 6, y - 7, 12, 4, '#ff7ec4');
+  // 4-point star emblem in center.
+  fb(ctx, x - 1, y - 3, 3, 9, '#ffffff');
+  fb(ctx, x - 4, y, 9, 3, '#ffffff');
+}
+
 function drawCoins(ctx: CanvasRenderingContext2D, game: GameState, pal: Palette, now: number) {
   for (let i = 0; i < game.coins.length; i += 1) {
     const coin = game.coins[i];
     if (coin.taken) continue;
     const x = screenX(coin.x, game.camera);
     if (x < -20 || x > W + 20) continue;
-    const y = coin.y + Math.sin(now * .004 + i * .85) * 3;
-    block(ctx, x - 7, y - 10, 14, 20, '#9c643e');
-    block(ctx, x - 5, y - 10, 10, 17, pal.coin);
-    block(ctx, x - 2, y - 7, 4, 11, '#fff2b9');
-    block(ctx, x + 4, y - 7, 2, 10, '#e4a64e');
+    const y = coin.y + Math.sin(now * .005 + i * .85) * 3;
+    drawStarParcel(ctx, x, y, pal.coin);
   }
+  // Sonic-style dropped Star Parcels bouncing on terrain.
+  for (const dp of game.droppedParcels) {
+    if (dp.life < 60 && Math.floor(dp.life / 4) % 2 === 0) continue;
+    const x = screenX(dp.x, game.camera);
+    if (x < -24 || x > W + 24) continue;
+    drawStarParcel(ctx, x, dp.y, '#ffe55c');
+  }
+}
+
+function drawCallouts(ctx: CanvasRenderingContext2D, game: GameState) {
+  ctx.save();
+  ctx.font = 'bold 14px monospace';
+  ctx.textAlign = 'center';
+  for (const c of game.callouts) {
+    const x = snap(screenX(c.x, game.camera));
+    const y = snap(c.y);
+    ctx.globalAlpha = Math.max(0, Math.min(1, c.life));
+    ctx.fillStyle = '#140e29';
+    ctx.fillText(c.text, x + 2, y + 2);
+    ctx.fillText(c.text, x - 2, y + 2);
+    ctx.fillText(c.text, x, y - 2);
+    ctx.fillStyle = c.color;
+    ctx.fillText(c.text, x, y);
+  }
+  ctx.restore();
 }
 
 function drawParticles(ctx: CanvasRenderingContext2D, game: GameState) {
@@ -578,7 +665,7 @@ function drawParticles(ctx: CanvasRenderingContext2D, game: GameState) {
   ctx.globalAlpha = 1;
 }
 
-type Pose = 'stand' | 'runA' | 'runB' | 'jump' | 'roll';
+type Pose = 'stand' | 'runA' | 'runB' | 'jump' | 'roll' | 'trick';
 // 16-col sprite grid with twin space buns (odango) and flowing twin tails. Facing right.
 // Top 2 rows sit above game.y so the buns stand proud while skate wheels stay at game.y + 56 (or + 30 crouched).
 const HEAD = [
@@ -669,6 +756,28 @@ const spriteRows: Record<Pose, string[]> = {
     '.OGOG.......OGOG',
     '................',
   ],
+  trick: [
+    'h.dHHh....hHHd.h',
+    'HdHhHHd..dHHhHdH',
+    'S.dTTdHHHHdTTd.S',
+    'SShHdHhHHHHhHdSS',
+    '.YHhdHHSSSSSHhY.',
+    '..HHhSSEeSSEeHH.',
+    '..dHHSSmSSSmSHh.',
+    '..hHhSSSSSLSSHH.',
+    '...H..YTTyTTY..h',
+    '.....TTTTTTTT...',
+    '.....tTTWTTTt...',
+    '.....JJJJJJJ....',
+    '....JJj...jJJ...',
+    '...SS.......SS..',
+    '..WWPPPP.PPPPWW.',
+    '....OGOG.OGOG...',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
 };
 
 const spriteColors: Record<string, string> = {
@@ -683,8 +792,33 @@ const rimColors: Record<string, string> = {
 };
 
 function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, status: string) {
+  // Sonic Advance 2–style Boost Mode cyan/magenta pixel afterimages.
+  for (let i = 0; i < game.afterimages.length; i += 1) {
+    const ghost = game.afterimages[i];
+    const gx = screenX(ghost.x, game.camera) - 25;
+    const gy = ghost.y - 2 * P;
+    const gRows = spriteRows[(ghost.pose as Pose) || 'runA'] ?? spriteRows.runA;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(0.45, ghost.life * 0.45));
+    const tint = i % 2 === 0 ? '#42e8ff' : '#ff6ec7';
+    for (let row = 0; row < gRows.length; row += 2) {
+      const line = gRows[row];
+      for (let col = 0; col < line.length; col += 2) {
+        if (spriteColors[line[col]]) block(ctx, gx + col * P, gy + row * P, P * 2, P * 2, tint);
+      }
+    }
+    ctx.restore();
+  }
   const running = game.onGround && Math.abs(game.vx) > .38;
-  const pose: Pose = game.rolling ? 'roll' : !game.onGround ? 'jump' : running ? (Math.floor(now / 110) % 2 ? 'runA' : 'runB') : 'stand';
+  const pose: Pose = game.trickTimer > 0
+    ? 'trick'
+    : game.rolling
+      ? 'roll'
+      : !game.onGround
+        ? 'jump'
+        : running
+          ? (Math.floor(now / 110) % 2 ? 'runA' : 'runB')
+          : 'stand';
   const centerX = screenX(game.x, game.camera);
   const left = centerX - 25;
   const bob = running && Math.floor(now / 110) % 2 ? P : 0;
@@ -734,11 +868,22 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
       }
     }
   }
-  if (Math.abs(game.vx) > 5.2 && status === 'playing') {
-    ctx.globalAlpha = .6;
+  if ((game.boostActive || Math.abs(game.vx) > 5.2) && status === 'playing') {
+    ctx.globalAlpha = game.boostActive ? .85 : .6;
     const fy = top + (rows.length - 3) * P;
-    block(ctx, left - 6 * P, fy, 4 * P, P, '#ff9cc8');
-    block(ctx, left - 9 * P, fy + 2 * P, 5 * P, P, '#8ff0dc');
+    block(ctx, left - 6 * P, fy, 4 * P, P, game.boostActive ? '#42e8ff' : '#ff9cc8');
+    block(ctx, left - 9 * P, fy + 2 * P, 5 * P, P, game.boostActive ? '#ffe45e' : '#8ff0dc');
+    if (game.boostActive) {
+      block(ctx, left - 12 * P, top + 4 * P, 7 * P, P, '#42e8ff');
+      block(ctx, left - 8 * P, top + 9 * P, 5 * P, P, '#ff6ec7');
+    }
+    ctx.globalAlpha = 1;
+  }
+  if (game.trickTimer > 0) {
+    ctx.globalAlpha = .85;
+    block(ctx, left - 2 * P, top + 2 * P, 2 * P, 2 * P, '#ffe45e');
+    block(ctx, left + 16 * P, top + 4 * P, 2 * P, 2 * P, '#42e8ff');
+    block(ctx, left + 7 * P, top - 3 * P, 2 * P, 2 * P, '#ff7ec4');
     ctx.globalAlpha = 1;
   }
   if (game.invulnerable > 0 && Math.floor(now / 90) % 2 === 0) {
@@ -761,6 +906,7 @@ export function drawGameScene(ctx: CanvasRenderingContext2D, game: GameState, no
   drawBackdrop(ctx, level, game, now);
   ctx.translate(0, -game.cameraY);
   for (const platform of level.platforms) drawPlatform(ctx, platform, game.camera, pal, level.theme);
+  for (const rail of level.rails) drawRail(ctx, rail, game.camera, pal, now);
   drawRouteSigns(ctx, level, game.camera);
 
   for (const rampX of level.ramps) {
@@ -785,5 +931,6 @@ export function drawGameScene(ctx: CanvasRenderingContext2D, game: GameState, no
   drawCoins(ctx, game, pal, now);
   drawParticles(ctx, game);
   drawHero(ctx, game, now, status);
+  drawCallouts(ctx, game);
   ctx.restore();
 }

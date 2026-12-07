@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
+  boostThreshold,
   createGame as createLevelGame,
   LEVELS,
+  PARCELS_PER_LIFE,
   PLAYER_HEIGHT,
   PLAYER_WIDTH,
+  railHeight,
+  railSlope,
   ROLL_HEIGHT,
+  STARTING_LIVES,
   terrainHeight,
   terrainSlope,
   supportingPlatform,
@@ -13,8 +18,8 @@ import {
 } from './game-data';
 import { drawGameScene } from './game-art';
 
-type RunStatus = 'ready' | 'playing' | 'paused' | 'stage-clear' | 'won';
-type Inputs = { left: boolean; right: boolean; jump: boolean; roll: boolean };
+type RunStatus = 'ready' | 'playing' | 'paused' | 'stage-clear' | 'gameover' | 'won';
+type Inputs = { left: boolean; right: boolean; jump: boolean; roll: boolean; trick: boolean };
 type RecordData = { bestTime: number | null; bestScore: number };
 
 const WIDTH = 1000;
@@ -600,49 +605,94 @@ function drawCourier(ctx: CanvasRenderingContext2D, x: number, y: number, game: 
 function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const gameRef = useRef<GameState>(createLevelGame());
-  const inputRef = useRef<Inputs>({ left: false, right: false, jump: false, roll: false });
+  const inputRef = useRef<Inputs>({ left: false, right: false, jump: false, roll: false, trick: false });
   const statusRef = useRef<RunStatus>('ready');
   const [status, setStatus] = useState<RunStatus>('ready');
-  const [hud, setHud] = useState({ time: 0, score: 0, coins: 0, speed: 0, progress: 0 });
+  const [hud, setHud] = useState({
+    time: 0,
+    score: 0,
+    parcels: 0,
+    lifeProgress: 0,
+    lives: STARTING_LIVES,
+    speed: 0,
+    boostPct: 0,
+    thresholdPct: 75,
+    boostActive: false,
+    onRail: false,
+    trickCombo: 0,
+    progress: 0,
+  });
   const [record, setRecord] = useState<RecordData>(readRecord);
-  const stageEntry = useRef({ score: 0, elapsed: 0 });
+  const stageEntry = useRef({ score: 0, elapsed: 0, lives: STARTING_LIVES, parcels: 0, lifeProgress: 0 });
 
   const changeStatus = useCallback((next: RunStatus) => {
     statusRef.current = next;
     setStatus(next);
   }, []);
 
+  const syncHudFromGame = useCallback((g: GameState, progressOverride?: number) => {
+    const level = LEVELS[g.levelIndex];
+    const maxDisplaySpeed = level.speedLimit + 4.5;
+    const threshold = boostThreshold(level, g.parcels);
+    setHud({
+      time: g.elapsed,
+      score: g.score,
+      parcels: g.parcels,
+      lifeProgress: g.lifeProgress,
+      lives: g.lives,
+      speed: Math.round(Math.abs(g.vx) * 10),
+      boostPct: Math.min(100, Math.round((Math.abs(g.vx) / maxDisplaySpeed) * 100)),
+      thresholdPct: Math.min(96, Math.max(20, Math.round((threshold / maxDisplaySpeed) * 100))),
+      boostActive: g.boostActive,
+      onRail: g.railId !== null,
+      trickCombo: g.trickCombo,
+      progress: progressOverride ?? Math.min(100, (g.x / level.finishX) * 100),
+    });
+  }, []);
+
   const startRun = useCallback(() => {
-    stageEntry.current = { score: 0, elapsed: 0 };
-    gameRef.current = createLevelGame(0, 0, 0);
-    inputRef.current = { left: false, right: false, jump: false, roll: false };
-    setHud({ time: 0, score: 0, coins: 0, speed: 0, progress: 0 });
+    stageEntry.current = { score: 0, elapsed: 0, lives: STARTING_LIVES, parcels: 0, lifeProgress: 0 };
+    const nextGame = createLevelGame(0, 0, 0, STARTING_LIVES, 0, 0);
+    gameRef.current = nextGame;
+    inputRef.current = { left: false, right: false, jump: false, roll: false, trick: false };
+    syncHudFromGame(nextGame, 0);
     changeStatus('playing');
-  }, [changeStatus]);
+  }, [changeStatus, syncHudFromGame]);
 
   const advanceStage = useCallback(() => {
     const completedStage = gameRef.current;
     const nextLevelIndex = completedStage.levelIndex + 1;
-    stageEntry.current = { score: completedStage.score, elapsed: completedStage.elapsed };
-    gameRef.current = createLevelGame(nextLevelIndex, completedStage.score, completedStage.elapsed);
-    inputRef.current = { left: false, right: false, jump: false, roll: false };
-    setHud({
-      time: completedStage.elapsed,
+    stageEntry.current = {
       score: completedStage.score,
-      coins: Math.floor(completedStage.score / 100),
-      speed: 0,
-      progress: 0,
-    });
+      elapsed: completedStage.elapsed,
+      lives: completedStage.lives,
+      parcels: completedStage.parcels,
+      lifeProgress: completedStage.lifeProgress,
+    };
+    const nextGame = createLevelGame(
+      nextLevelIndex,
+      completedStage.score,
+      completedStage.elapsed,
+      completedStage.lives,
+      completedStage.parcels,
+      completedStage.lifeProgress,
+    );
+    gameRef.current = nextGame;
+    inputRef.current = { left: false, right: false, jump: false, roll: false, trick: false };
+    syncHudFromGame(nextGame, 0);
     changeStatus('playing');
-  }, [changeStatus]);
+  }, [changeStatus, syncHudFromGame]);
 
   const retryStage = useCallback(() => {
     const entry = stageEntry.current;
-    gameRef.current = createLevelGame(gameRef.current.levelIndex, entry.score, entry.elapsed);
-    inputRef.current = { left: false, right: false, jump: false, roll: false };
-    setHud({ time: entry.elapsed, score: entry.score, coins: Math.floor(entry.score / 100), speed: 0, progress: 0 });
+    const lives = statusRef.current === 'gameover' ? STARTING_LIVES : Math.max(1, entry.lives);
+    const parcels = statusRef.current === 'gameover' ? 0 : entry.parcels;
+    const nextGame = createLevelGame(gameRef.current.levelIndex, entry.score, entry.elapsed, lives, parcels, entry.lifeProgress);
+    gameRef.current = nextGame;
+    inputRef.current = { left: false, right: false, jump: false, roll: false, trick: false };
+    syncHudFromGame(nextGame, 0);
     changeStatus('playing');
-  }, [changeStatus]);
+  }, [changeStatus, syncHudFromGame]);
 
   const togglePause = useCallback(() => {
     if (statusRef.current === 'playing') changeStatus('paused');
@@ -652,17 +702,19 @@ function App() {
   const setInput = useCallback((key: keyof Inputs, pressed: boolean) => {
     const input = inputRef.current;
     if (key === 'jump' && pressed && !input.jump) gameRef.current.jumpQueued = true;
+    if (key === 'trick' && pressed && !input.trick) gameRef.current.trickQueued = true;
     input[key] = pressed;
   }, []);
 
+  const triggerGameOver = useCallback((finalGame: GameState) => {
+    syncHudFromGame(finalGame);
+    changeStatus('gameover');
+  }, [changeStatus, syncHudFromGame]);
+  const gameOverRef = useRef(triggerGameOver);
+  gameOverRef.current = triggerGameOver;
+
   const finishRun = useCallback((finalGame: GameState) => {
-    setHud({
-      time: finalGame.elapsed,
-      score: finalGame.score,
-      coins: Math.floor(finalGame.score / 100),
-      speed: Math.round(Math.abs(finalGame.vx) * 8),
-      progress: 100,
-    });
+    syncHudFromGame(finalGame, 100);
     if (finalGame.levelIndex < LEVELS.length - 1) {
       changeStatus('stage-clear');
       return;
@@ -678,7 +730,7 @@ function App() {
       // The campaign still completes when storage is unavailable.
     }
     changeStatus('won');
-  }, [changeStatus, record.bestScore, record.bestTime]);
+  }, [changeStatus, record.bestScore, record.bestTime, syncHudFromGame]);
   const finishRef = useRef(finishRun);
   finishRef.current = finishRun;
 
@@ -687,12 +739,18 @@ function App() {
       ArrowLeft: 'left', a: 'left', A: 'left',
       ArrowRight: 'right', d: 'right', D: 'right',
       ArrowUp: 'jump', w: 'jump', W: 'jump', ' ': 'jump',
-      ArrowDown: 'roll', s: 'roll', S: 'roll', Shift: 'roll', x: 'roll', X: 'roll',
+      ArrowDown: 'roll', s: 'roll', S: 'roll',
+      x: 'trick', X: 'trick', Shift: 'trick', e: 'trick', E: 'trick', k: 'trick', K: 'trick',
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Enter' && statusRef.current === 'stage-clear') {
         event.preventDefault();
         advanceStage();
+        return;
+      }
+      if (event.key === 'Enter' && statusRef.current === 'gameover') {
+        event.preventDefault();
+        retryStage();
         return;
       }
       if (event.key === 'Escape') {
@@ -716,7 +774,7 @@ function App() {
         setInput(mapped, false);
       }
     };
-    const onBlur = () => { inputRef.current = { left: false, right: false, jump: false, roll: false }; };
+    const onBlur = () => { inputRef.current = { left: false, right: false, jump: false, roll: false, trick: false }; };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
@@ -725,7 +783,7 @@ function App() {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [advanceStage, setInput, startRun, togglePause]);
+  }, [advanceStage, retryStage, setInput, startRun, togglePause]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -751,106 +809,301 @@ function App() {
         game.lastFrame = now;
         game.elapsed += dt / 60;
         game.invulnerable = Math.max(0, game.invulnerable - dt);
+        game.trickTimer = Math.max(0, game.trickTimer - dt);
+        game.trickCooldown = Math.max(0, game.trickCooldown - dt);
         const inputs = inputRef.current;
-        const wasHeight = game.rolling ? ROLL_HEIGHT : PLAYER_HEIGHT;
-        // Down is a held low skating stance, not a periodically recharged boost.
-        game.rolling = inputs.roll && game.onGround;
-        const newHeight = game.rolling ? ROLL_HEIGHT : PLAYER_HEIGHT;
-        if (wasHeight !== newHeight) game.y += wasHeight - newHeight;
-        const previousX = game.x;
-        const groundPlatform = game.onGround
-          ? supportingPlatform(level, game.x, game.y + newHeight)
-          : undefined;
-        const slope = groundPlatform ? terrainSlope(groundPlatform, game.x) : 0;
-        const direction = Number(inputs.right) - Number(inputs.left);
-        const acceleration = game.onGround ? level.acceleration : level.acceleration * .62;
-        if (game.rolling && groundPlatform) {
-          game.vx *= Math.pow(.994, dt);
-          if (game.vx * direction < 0) {
-            game.vx = Math.sign(game.vx) * Math.max(0, Math.abs(game.vx) - .16 * dt);
-          }
-        } else if (direction !== 0) {
-          if (Math.abs(game.vx) < level.speedLimit || Math.sign(game.vx) !== direction) {
-            game.vx += direction * acceleration * dt;
-          }
-          if (Math.sign(game.vx) !== direction && Math.abs(game.vx) > .5) game.vx += direction * acceleration * dt * .65;
-        } else if (game.onGround) {
-          game.vx *= Math.pow(.96, dt);
-        } else {
-          game.vx *= Math.pow(.995, dt);
-        }
-        if (groundPlatform) game.vx += slope * (game.rolling ? .95 : .52) * dt;
-        const topSpeed = level.speedLimit + 6;
-        game.vx = Math.max(-topSpeed, Math.min(topSpeed, game.vx));
-        if (Math.abs(game.vx) < .02) game.vx = 0;
 
+        const awardParcels = (amount: number, countForLife: boolean) => {
+          game.parcels += amount;
+          if (countForLife) {
+            game.lifeProgress += amount;
+            while (game.lifeProgress >= PARCELS_PER_LIFE) {
+              game.lifeProgress -= PARCELS_PER_LIFE;
+              game.lives += 1;
+              game.callouts.push({ text: '1UP!', x: game.x, y: game.y - 18, life: 1.4, color: '#ffe45e' });
+              for (let i = 0; i < 10; i += 1) {
+                game.particles.push({ x: game.x + (i - 5) * 6, y: game.y + 10, life: 1.2, color: i % 2 ? '#ffe45e' : '#42e8ff' });
+              }
+            }
+          }
+        };
+
+        // Sonic Advance 2–style Boost Mode: activates once speed crosses the Star Parcel–scaled threshold.
+        const currentBoostThreshold = boostThreshold(level, game.parcels);
+        if (!game.boostActive && Math.abs(game.vx) >= currentBoostThreshold && Math.abs(game.vx) > 1) {
+          game.boostActive = true;
+          game.callouts.push({ text: 'BOOST!', x: game.x, y: game.y - 14, life: 1.1, color: '#42e8ff' });
+          for (let i = 0; i < 8; i += 1) {
+            game.particles.push({ x: game.x - i * 4, y: game.y + 24, life: 1, color: i % 2 ? '#42e8ff' : '#ffe45e' });
+          }
+        } else if (game.boostActive && Math.abs(game.vx) < currentBoostThreshold * .78) {
+          game.boostActive = false;
+        }
+
+        const activeRail = game.railId !== null ? level.rails.find(r => r.id === game.railId) : undefined;
         let playerHeight = game.rolling ? ROLL_HEIGHT : PLAYER_HEIGHT;
         const playerWidth = game.rolling ? PLAYER_WIDTH + 8 : PLAYER_WIDTH;
-        const previousBottom = game.y + playerHeight;
-        if (game.jumpQueued && game.onGround) {
-          // Fast uphill slope jumps give a strong vertical launch needed to reach the high gold routes.
-          const slopeLaunch = Math.max(-6.2, Math.min(2.5, slope * game.vx * 1.15));
-          game.vy = -level.jumpPower + slopeLaunch;
-          game.onGround = false;
-          if (game.rolling) {
-            game.y -= PLAYER_HEIGHT - ROLL_HEIGHT;
-            playerHeight = PLAYER_HEIGHT;
-          }
+        const previousX = game.x;
+
+        if (activeRail) {
+          // Sonic Advance 3–style rail grinding + Sonic Rush–style rail tricks.
           game.rolling = false;
-          game.jumpQueued = false;
-        } else if (!inputs.jump) {
-          game.jumpQueued = false;
-        }
-        const followingGround = game.onGround;
-        game.vy += level.gravity * dt;
-        game.vy = Math.min(14, game.vy);
-        game.x += game.vx * dt;
-        game.y += game.vy * dt;
-        game.x = Math.max(22, game.x);
-        game.onGround = false;
-        for (const platform of level.platforms) {
-          const overlapsX = game.x + playerWidth * .48 > platform.start && game.x - playerWidth * .48 < platform.end;
-          const surface = terrainHeight(platform, game.x);
-          const previousSurface = terrainHeight(platform, previousX);
-          const riding = followingGround && platform === groundPlatform;
-          const landing = previousBottom <= previousSurface + 3 && game.y + playerHeight >= surface && game.vy >= 0;
-          if (overlapsX && (riding || landing)) {
-            game.y = surface - playerHeight;
-            game.vy = 0;
-            game.onGround = true;
-            game.route = platform.route ?? 'main';
+          playerHeight = PLAYER_HEIGHT;
+          const rSlope = railSlope(activeRail, game.x);
+          const dir = Math.sign(game.vx || 1);
+          const minGrindSpeed = level.speedLimit * .74;
+          if (Math.abs(game.vx) < minGrindSpeed) game.vx = dir * minGrindSpeed;
+          game.vx += rSlope * .75 * dt;
+          if (inputs.right && game.vx < level.speedLimit + 4.5) game.vx += level.acceleration * .55 * dt;
+          if (inputs.left && game.vx > -(level.speedLimit + 4.5)) game.vx -= level.acceleration * .4 * dt;
+          const topSpeed = level.speedLimit + 6.5;
+          game.vx = Math.max(-topSpeed, Math.min(topSpeed, game.vx));
+
+          if (game.trickQueued && game.trickCooldown <= 0) {
+            game.trickQueued = false;
+            game.trickCooldown = 16;
+            game.trickTimer = 22;
+            game.trickCombo += 1;
+            const trickNames = ['STAR SPIN!', 'MOON FLIP!', 'GALAXY GRAB!', 'RIBBON TWIST!'];
+            game.trickName = trickNames[(game.trickCombo - 1) % trickNames.length];
+            game.vx += Math.sign(game.vx || 1) * 1.35;
+            game.score += 200 * game.trickCombo;
+            awardParcels(2, true);
+            game.callouts.push({
+              text: `${game.trickName}${game.trickCombo > 1 ? ` x${game.trickCombo}` : ''}`,
+              x: game.x,
+              y: game.y - 16,
+              life: 1.25,
+              color: '#ff85cf',
+            });
+            for (let i = 0; i < 8; i += 1) {
+              game.particles.push({ x: game.x + (i - 4) * 5, y: game.y + 18, life: 1, color: i % 2 ? '#ff85cf' : '#ffe45e' });
+            }
+          } else if (!inputs.trick) {
+            game.trickQueued = false;
           }
-        }
-        for (const springX of level.springPads) {
-          const springPlatform = level.platforms.find(platform => !platform.route && springX >= platform.start && springX <= platform.end);
-          const springY = springPlatform ? terrainHeight(springPlatform, springX) : -1000;
-          if (Math.abs(game.x - springX) < 27 && Math.abs(game.y + playerHeight - springY) < 18 && game.onGround && Math.abs(game.vx) > .5) {
-            game.vy = -(level.jumpPower + 3);
+
+          if (game.jumpQueued) {
+            game.railId = null;
+            game.vy = -(level.jumpPower + .8);
             game.onGround = false;
+            game.jumpQueued = false;
+            game.trickCombo = 0;
+          } else {
+            game.x += game.vx * dt;
+            if (game.x > activeRail.end || game.x < activeRail.start) {
+              game.railId = null;
+              game.onGround = false;
+              game.vy = Math.min(2, rSlope * game.vx * .55);
+              game.trickCombo = 0;
+            } else {
+              game.y = railHeight(activeRail, game.x) - PLAYER_HEIGHT;
+              game.vy = 0;
+              game.onGround = true;
+              game.route = activeRail.route ?? 'main';
+              if (Math.floor(now / 45) % 2 === 0) {
+                game.particles.push({ x: game.x - Math.sign(game.vx || 1) * 10, y: game.y + PLAYER_HEIGHT - 2, life: .65, color: '#ffe45e' });
+              }
+            }
+          }
+        } else {
+          if (!inputs.trick) game.trickQueued = false;
+          const wasHeight = game.rolling ? ROLL_HEIGHT : PLAYER_HEIGHT;
+          // Down is a held low skating stance, not a periodically recharged boost.
+          game.rolling = inputs.roll && game.onGround;
+          const newHeight = game.rolling ? ROLL_HEIGHT : PLAYER_HEIGHT;
+          if (wasHeight !== newHeight) game.y += wasHeight - newHeight;
+          const groundPlatform = game.onGround
+            ? supportingPlatform(level, game.x, game.y + newHeight)
+            : undefined;
+          const slope = groundPlatform ? terrainSlope(groundPlatform, game.x) : 0;
+          const direction = Number(inputs.right) - Number(inputs.left);
+          const boostMult = game.boostActive ? 1.35 : 1;
+          const effectiveLimit = game.boostActive ? level.speedLimit + 3.2 : level.speedLimit;
+          const acceleration = (game.onGround ? level.acceleration : level.acceleration * .62) * boostMult;
+          if (game.rolling && groundPlatform) {
+            game.vx *= Math.pow(.994, dt);
+            if (game.vx * direction < 0) {
+              game.vx = Math.sign(game.vx) * Math.max(0, Math.abs(game.vx) - .16 * dt);
+            }
+          } else if (direction !== 0) {
+            if (Math.abs(game.vx) < effectiveLimit || Math.sign(game.vx) !== direction) {
+              game.vx += direction * acceleration * dt;
+            }
+            if (Math.sign(game.vx) !== direction && Math.abs(game.vx) > .5) game.vx += direction * acceleration * dt * .65;
+          } else if (game.onGround) {
+            game.vx *= Math.pow(.96, dt);
+          } else {
+            game.vx *= Math.pow(.995, dt);
+          }
+          if (groundPlatform) game.vx += slope * (game.rolling ? .95 : .52) * dt;
+          const topSpeed = level.speedLimit + 6.5;
+          game.vx = Math.max(-topSpeed, Math.min(topSpeed, game.vx));
+          if (Math.abs(game.vx) < .02) game.vx = 0;
+
+          playerHeight = game.rolling ? ROLL_HEIGHT : PLAYER_HEIGHT;
+          const previousBottom = game.y + playerHeight;
+          if (game.jumpQueued && game.onGround) {
+            // Fast uphill slope jumps give a strong vertical launch needed to reach the high gold routes.
+            const slopeLaunch = Math.max(-6.2, Math.min(2.5, slope * game.vx * 1.15));
+            game.vy = -level.jumpPower + slopeLaunch;
+            game.onGround = false;
+            if (game.rolling) {
+              game.y -= PLAYER_HEIGHT - ROLL_HEIGHT;
+              playerHeight = PLAYER_HEIGHT;
+            }
+            game.rolling = false;
+            game.jumpQueued = false;
+          } else if (!inputs.jump) {
+            game.jumpQueued = false;
+          }
+          const followingGround = game.onGround;
+          game.vy += level.gravity * dt;
+          game.vy = Math.min(14, game.vy);
+          game.x += game.vx * dt;
+          game.y += game.vy * dt;
+          game.x = Math.max(22, game.x);
+          game.onGround = false;
+
+          // Check rail attachment when falling onto a grind rail.
+          if (game.vy >= 0 && !followingGround) {
+            for (const rail of level.rails) {
+              if (game.x >= rail.start && game.x <= rail.end) {
+                const prevY = railHeight(rail, previousX);
+                const currY = railHeight(rail, game.x);
+                if (previousBottom <= prevY + 12 && game.y + playerHeight >= currY - 4 && game.y + playerHeight <= currY + 24) {
+                  game.railId = rail.id;
+                  game.y = currY - PLAYER_HEIGHT;
+                  game.vy = 0;
+                  game.onGround = true;
+                  game.rolling = false;
+                  game.trickCombo = 0;
+                  game.route = rail.route ?? 'main';
+                  game.vx = Math.sign(game.vx || 1) * Math.max(Math.abs(game.vx), level.speedLimit * .75);
+                  break;
+                }
+              }
+            }
+          }
+
+          if (game.railId === null) {
+            for (const platform of level.platforms) {
+              const overlapsX = game.x + playerWidth * .48 > platform.start && game.x - playerWidth * .48 < platform.end;
+              const surface = terrainHeight(platform, game.x);
+              const previousSurface = terrainHeight(platform, previousX);
+              const riding = followingGround && platform === groundPlatform;
+              const landing = previousBottom <= previousSurface + 3 && game.y + playerHeight >= surface && game.vy >= 0;
+              if (overlapsX && (riding || landing)) {
+                game.y = surface - playerHeight;
+                game.vy = 0;
+                game.onGround = true;
+                game.route = platform.route ?? 'main';
+              }
+            }
+          }
+          for (const springX of level.springPads) {
+            const springPlatform = level.platforms.find(platform => !platform.route && springX >= platform.start && springX <= platform.end);
+            const springY = springPlatform ? terrainHeight(springPlatform, springX) : -1000;
+            if (Math.abs(game.x - springX) < 27 && Math.abs(game.y + playerHeight - springY) < 18 && game.onGround && Math.abs(game.vx) > .5) {
+              game.vy = -(level.jumpPower + 3);
+              game.onGround = false;
+            }
           }
         }
 
+        // Record Boost Mode afterimages.
+        if (game.boostActive && Math.floor(now / 32) % 2 === 0) {
+          const ghostPose = game.trickTimer > 0 ? 'trick' : game.rolling ? 'roll' : !game.onGround ? 'jump' : 'runA';
+          game.afterimages.push({ x: game.x, y: game.y, vx: game.vx, pose: ghostPose, life: 1 });
+          if (game.afterimages.length > 6) game.afterimages.shift();
+        }
+        game.afterimages = game.afterimages
+          .map(img => ({ ...img, life: img.life - .14 * dt }))
+          .filter(img => img.life > 0);
+
+        // Hazard collision: Sonic-style 5 Star Parcel drop if holding parcels, otherwise lose 1 life.
         if (game.invulnerable <= 0 && level.hazards.some((hazard) => {
-          const platform = level.platforms.find(item => hazard.x >= item.start && hazard.x < item.end);
+          const platform = level.platforms.find(item => !item.route && hazard.x >= item.start && hazard.x < item.end);
           const ground = platform ? terrainHeight(platform, hazard.x) : 438;
           return Math.abs(game.x - hazard.x) < playerWidth * .75 &&
             game.y + playerHeight > ground - 22 && game.y < ground + 5;
         })) {
-          game.x = Math.max(game.checkpoint, game.x - 85);
-          game.vx = 2.2;
-          game.vy = -7.5;
-          game.invulnerable = 75;
-          game.onGround = false;
-          if (game.rolling) game.y -= PLAYER_HEIGHT - ROLL_HEIGHT;
-          game.rolling = false;
-          game.route = 'main';
-          for (let i = 0; i < 9; i += 1) game.particles.push({ x: game.x, y: game.y + 18, life: .9, color: '#ec659d' });
+          game.boostActive = false;
+          game.railId = null;
+          game.trickCombo = 0;
+          if (game.parcels > 0) {
+            const dropCount = Math.min(5, game.parcels);
+            game.parcels = 0;
+            const spread = [-4.8, -2.5, 0, 2.5, 4.8];
+            for (let i = 0; i < dropCount; i += 1) {
+              game.droppedParcels.push({
+                x: game.x,
+                y: game.y + 16,
+                vx: spread[i % spread.length],
+                vy: -8.8 - (i % 2) * 1.8,
+                life: 240,
+                pickupDelay: 28,
+              });
+            }
+            game.vx = -2.8;
+            game.vy = -7.5;
+            game.invulnerable = 90;
+            game.onGround = false;
+            if (game.rolling) game.y -= PLAYER_HEIGHT - ROLL_HEIGHT;
+            game.rolling = false;
+            game.route = 'main';
+            for (let i = 0; i < 9; i += 1) game.particles.push({ x: game.x, y: game.y + 18, life: .9, color: '#ff52a8' });
+          } else {
+            game.lives = Math.max(0, game.lives - 1);
+            if (game.lives <= 0) {
+              gameOverRef.current(game);
+            } else {
+              game.x = game.checkpoint;
+              const respawnPlatform = level.platforms.find(platform => !platform.route && game.checkpoint >= platform.start && game.checkpoint < platform.end);
+              game.y = (respawnPlatform ? terrainHeight(respawnPlatform, game.checkpoint) : 438) - PLAYER_HEIGHT - 3;
+              game.vx = 2.2;
+              game.vy = 0;
+              game.invulnerable = 85;
+              game.onGround = false;
+              game.rolling = false;
+              game.route = 'main';
+            }
+          }
         }
+
+        // Update Sonic-style bouncing dropped Star Parcels.
+        const nextDropped = [];
+        for (const dp of game.droppedParcels) {
+          dp.vy += .42 * dt;
+          dp.x += dp.vx * dt;
+          dp.y += dp.vy * dt;
+          dp.vx *= Math.pow(.992, dt);
+          dp.life -= dt;
+          dp.pickupDelay = Math.max(0, dp.pickupDelay - dt);
+          for (const platform of level.platforms) {
+            if (dp.x >= platform.start && dp.x <= platform.end) {
+              const surf = terrainHeight(platform, dp.x);
+              if (dp.y + 9 >= surf && dp.y - 9 <= surf + 18 && dp.vy > 0) {
+                dp.y = surf - 9;
+                dp.vy = -Math.abs(dp.vy) * .72;
+              }
+            }
+          }
+          if (dp.pickupDelay <= 0 && Math.abs(game.x - dp.x) < 24 && Math.abs(game.y + 24 - dp.y) < 30) {
+            awardParcels(1, false);
+            game.score += 50;
+            for (let i = 0; i < 4; i += 1) game.particles.push({ x: dp.x, y: dp.y, life: .8, color: '#ffe55c' });
+            continue;
+          }
+          if (dp.life > 0) nextDropped.push(dp);
+        }
+        game.droppedParcels = nextDropped;
 
         for (const coin of game.coins) {
           if (!coin.taken && Math.abs(game.x - coin.x) < 24 && Math.abs(game.y + 19 - coin.y) < 28) {
             coin.taken = true;
             game.score += 100;
+            awardParcels(1, true);
             for (let i = 0; i < 6; i += 1) game.particles.push({ x: coin.x, y: coin.y, life: 1, color: i % 2 ? '#ffe38a' : '#fff5fb' });
           }
         }
@@ -860,30 +1113,36 @@ function App() {
         game.particles = game.particles
           .map((particle) => ({ ...particle, x: particle.x - (particle.x > game.x ? 1 : -1) * .2, y: particle.y - 1.1, life: particle.life - .025 * dt }))
           .filter((particle) => particle.life > 0);
+        game.callouts = game.callouts
+          .map((c) => ({ ...c, y: c.y - .65 * dt, life: c.life - .022 * dt }))
+          .filter((c) => c.life > 0);
         game.camera = Math.max(0, Math.min(level.finishX - WIDTH + 260, game.x - 250));
         if (game.y > HEIGHT + 340) {
-          game.x = game.checkpoint;
-          const respawnPlatform = level.platforms.find(platform => game.checkpoint >= platform.start && game.checkpoint < platform.end);
-          game.y = (respawnPlatform ? terrainHeight(respawnPlatform, game.checkpoint) : 438) - PLAYER_HEIGHT - 3;
-          game.rolling = false;
-          game.route = 'main';
-          game.vx = 2.2;
-          game.vy = 0;
-          game.invulnerable = 65;
+          game.lives = Math.max(0, game.lives - 1);
+          game.parcels = 0;
+          game.boostActive = false;
+          game.railId = null;
+          game.trickCombo = 0;
+          if (game.lives <= 0) {
+            gameOverRef.current(game);
+          } else {
+            game.x = game.checkpoint;
+            const respawnPlatform = level.platforms.find(platform => !platform.route && game.checkpoint >= platform.start && game.checkpoint < platform.end);
+            game.y = (respawnPlatform ? terrainHeight(respawnPlatform, game.checkpoint) : 438) - PLAYER_HEIGHT - 3;
+            game.rolling = false;
+            game.route = 'main';
+            game.vx = 2.2;
+            game.vy = 0;
+            game.invulnerable = 75;
+          }
         }
         if (game.x >= level.finishX) {
           game.x = level.finishX;
           finishRef.current(game);
         }
-        if (now - lastHudAt > 90) {
+        if (now - lastHudAt > 80) {
           lastHudAt = now;
-          setHud({
-            time: game.elapsed,
-            score: game.score,
-            coins: Math.floor(game.score / 100),
-            speed: Math.round(Math.abs(game.vx) * 8),
-            progress: Math.min(100, (game.x / level.finishX) * 100),
-          });
+          syncHudFromGame(game);
         }
       } else {
         game.lastFrame = 0;
@@ -915,25 +1174,27 @@ function App() {
   const bestTimeLabel = record.bestTime === null ? '—' : formatTime(record.bestTime);
   const currentLevel = LEVELS[gameRef.current.levelIndex];
   const stateCopy = status === 'ready'
-    ? 'Skate six magical stages with high roads, low roads, and rolling hills. Build speed downhill and jump off the uphill slopes to launch onto the gold high routes, or drop to the mint low routes. Hold Down to tuck.'
+    ? 'Skate 6 stages with grind rails, rail tricks, and speed Boost Mode. Collect Star Parcels to lower your Boost threshold and earn a 1UP at 100!'
     : status === 'paused'
-      ? 'The wind can wait. Your run is held exactly where you left it.'
-      : status === 'stage-clear'
-        ? `Letter delivered! Next stop: ${LEVELS[Math.min(currentLevel.number, LEVELS.length - 1)].title}. Your time and sparks carry forward. Tuck downhill to build speed, then jump for the high road.`
-        : 'All six letters delivered! You crossed the city, dream room, forest, dunes, circuit, and moonlit palace.';
+      ? 'HOLD IT! YOUR RUN IS PAUSED RIGHT WHERE YOU LEFT OFF.'
+      : status === 'gameover'
+        ? 'OUT OF LIVES! HIT RETRY TO JUMP BACK IN WITH 3 FRESH LIVES.'
+        : status === 'stage-clear'
+          ? `STAGE CLEAR! NEXT STOP: ${LEVELS[Math.min(currentLevel.number, LEVELS.length - 1)].title.toUpperCase()}. YOUR LIVES AND STAR PARCELS CARRY OVER.`
+          : 'ALL SIX DELIVERIES COMPLETE! CITY, BEDROOM, FOREST, TWINKLE FROST, CIRCUIT, AND NIGHT PALACE CLEARED!';
 
   return (
     <main className="runner-shell" data-testid="game-screen">
       <div className="game-frame">
         <header className="topbar">
-          <div className="brand-lockup" aria-label="Velocity Runner">
-              <div className="brand-mark" aria-hidden="true">✦</div>
+          <div className="brand-lockup" aria-label="Starletter Express">
+            <div className="brand-mark" aria-hidden="true">★</div>
             <div>
-              <div className="brand-name">Starletter Express</div>
-              <div className="brand-kicker" data-testid="status-level">STAGE {currentLevel.number}/6 · {currentLevel.title}</div>
+              <div className="brand-name">STARLETTER EXPRESS</div>
+              <div className="brand-kicker" data-testid="status-level">ACT {currentLevel.number}/6 · {currentLevel.title.toUpperCase()}</div>
             </div>
           </div>
-          <div className="top-note"><span className="live-dot" /> Delivering at starlight speed</div>
+          <div className="top-note"><span className="live-dot" /> 32-BIT SKYWAY BATTLE EDITION</div>
         </header>
 
         <section className="game-shell" aria-label="Playable skyway course">
@@ -941,22 +1202,32 @@ function App() {
             ref={canvasRef}
             className="game-canvas"
             data-testid="game-canvas"
-            aria-label="Side-scrolling skating game. Use Left and Right or A and D to skate, Space or Up to jump, and hold Down or S to crouch and conserve momentum."
+            aria-label="Side-scrolling skating game. Use Left and Right or A and D to skate, Space or Up to jump, Down or S to crouch, and X or Shift for rail tricks."
           />
-          <div className="game-vignette" />
           <div className="hud" data-testid="game-hud">
             <div className="hud-left">
-              <div className="hud-chip" data-testid="status-timer">
-                <span className="hud-label">Elapsed</span>
+              <div className="hud-chip hud-lives" data-testid="status-lives">
+                <span className="hud-label">LIVES</span>
+                <span className="hud-value"><span className="hud-heart">♥</span>×{hud.lives}</span>
+              </div>
+              <div className="hud-chip hud-parcels" data-testid="status-score">
+                <span className="hud-label">STAR PARCELS</span>
+                <span className="hud-value">{String(hud.parcels).padStart(3, '0')} <small>{hud.lifeProgress}/100</small></span>
+                <div className="mini-meter" aria-hidden="true">
+                  <div className="mini-meter-fill" style={{ width: `${hud.lifeProgress}%` }} />
+                </div>
+              </div>
+              <div className={`hud-chip hud-boost ${hud.boostActive ? 'is-boosting' : ''}`} data-testid="status-speed">
+                <span className="hud-label">{hud.boostActive ? 'BOOST ON!' : hud.onRail ? 'RAIL GRIND' : `${gameRef.current.route.toUpperCase()} ROUTE`}</span>
+                <span className="hud-value">{hud.speed}<small> KM/H</small></span>
+                <div className="boost-bar" aria-label="Boost speed meter">
+                  <div className="boost-bar-fill" style={{ width: `${hud.boostPct}%` }} />
+                  <div className="boost-threshold-mark" style={{ left: `${hud.thresholdPct}%` }} title="Boost threshold (lowers with Star Parcels)" />
+                </div>
+              </div>
+              <div className="hud-chip hud-timer" data-testid="status-timer">
+                <span className="hud-label">TIME</span>
                 <span className="hud-value">{formatTime(hud.time)}</span>
-              </div>
-              <div className="hud-chip" data-testid="status-score">
-                <span className="hud-label">Parcel sparks</span>
-                <span className="hud-value">{String(hud.score).padStart(4, '0')} <small>× {hud.coins}</small></span>
-              </div>
-              <div className="hud-chip hud-speed" data-testid="status-speed">
-                <span className="hud-label">{gameRef.current.route.toUpperCase()} ROUTE</span>
-                <span className="hud-value">{hud.speed}<small> km/h</small></span>
               </div>
             </div>
             <div className="hud-right">
@@ -977,37 +1248,53 @@ function App() {
             <div className="run-progress-fill" data-testid="progress-route" style={{ width: `${hud.progress}%` }} />
           </div>
 
-          {(status === 'ready' || status === 'paused' || status === 'won' || status === 'stage-clear') && (
+          {(status === 'ready' || status === 'paused' || status === 'won' || status === 'stage-clear' || status === 'gameover') && (
             <div className="state-screen" data-testid={`overlay-${status}`}>
               <div className="state-card">
+                <div className="sb-ribbon">
+                  <span>{status === 'gameover' ? 'KO · TRY AGAIN' : status === 'won' ? 'ALL CLEAR' : status === 'stage-clear' ? `ACT ${currentLevel.number} CLEAR` : status === 'paused' ? 'PAUSED' : 'ACT 01 · READY'}</span>
+                  <span>♥×{hud.lives}</span>
+                </div>
                 {(status === 'won' || status === 'stage-clear') ? (
                   <>
-                    <p className="win-stamp">{status === 'won' ? 'All six deliveries complete' : `Stage ${currentLevel.number} complete`}</p>
-                    <h1 className="state-title">{status === 'won' ? <>You’re a<br />star courier!</> : <>Special<br />delivery!</>}</h1>
+                    <h1 className="state-title">{status === 'won' ? <>STAR<br />CHAMPION!</> : <>ACT<br />CLEAR!</>}</h1>
                     <p className="state-copy">{stateCopy}</p>
                     <div className="record-strip">
-                      <span>Run <strong>{formatTime(hud.time)}</strong></span>
+                      <span>TIME <strong>{formatTime(hud.time)}</strong></span>
                       <span className="record-divider" />
-                      <span>Sparks <strong>{hud.score}</strong></span>
+                      <span>PARCELS <strong>{hud.parcels}</strong></span>
                       <span className="record-divider" />
-                      <span>Best <strong>{bestTimeLabel}</strong></span>
+                      <span>BEST <strong>{bestTimeLabel}</strong></span>
                     </div>
-                    <div style={{ height: 20 }} />
+                    <div style={{ height: 16 }} />
                     <button type="button" className="primary-action" data-testid={status === 'won' ? 'button-retry' : 'button-next-stage'} onClick={status === 'won' ? startRun : advanceStage}>
-                      <span>{status === 'won' ? 'Play all six again' : `Start stage ${currentLevel.number + 1}`}</span><span className="action-arrow" aria-hidden="true">↗</span>
+                      <span>{status === 'won' ? 'PLAY AGAIN' : `NEXT: ACT ${currentLevel.number + 1}`}</span><span className="action-arrow" aria-hidden="true">▶</span>
+                    </button>
+                  </>
+                ) : status === 'gameover' ? (
+                  <>
+                    <h1 className="state-title">GAME<br />OVER</h1>
+                    <p className="state-copy">{stateCopy}</p>
+                    <div className="record-strip">
+                      <span>SCORE <strong>{hud.score}</strong></span>
+                      <span className="record-divider" />
+                      <span>ACT <strong>{currentLevel.number}/6</strong></span>
+                    </div>
+                    <div style={{ height: 16 }} />
+                    <button type="button" className="primary-action" data-testid="button-gameover-retry" onClick={retryStage}>
+                      <span>RETRY ACT {currentLevel.number}</span><span className="action-arrow" aria-hidden="true">▶</span>
                     </button>
                   </>
                 ) : (
                   <>
-                    <p className="state-eyebrow">{status === 'paused' ? 'A breath between breezes' : 'A pocket skyway adventure'}</p>
-                    <h1 className="state-title">{status === 'paused' ? <>Hold that<br />moment.</> : <>Catch the<br />starlight.</>}</h1>
+                    <h1 className="state-title">{status === 'paused' ? <>PAUSED</> : <>CATCH THE<br />STARLIGHT</>}</h1>
                     <p className="state-copy">{stateCopy}</p>
                     {status === 'ready' && (
                       <div className="key-legend" aria-label="Keyboard controls">
-                        <span className="keycap">← / A</span>
-                        <span className="keycap">D / →</span>
-                        <span className="keycap">SPACE · JUMP</span>
-                        <span className="keycap">↓ / S · CROUCH</span>
+                        <span className="keycap">←/→ SKATE</span>
+                        <span className="keycap">SPACE JUMP</span>
+                        <span className="keycap">↓/S TUCK</span>
+                        <span className="keycap">X/SHIFT TRICK</span>
                       </div>
                     )}
                     <button
@@ -1016,19 +1303,19 @@ function App() {
                       data-testid={status === 'ready' ? 'button-start' : 'button-resume'}
                       onClick={status === 'ready' ? startRun : togglePause}
                     >
-                       <span>{status === 'ready' ? 'Deliver the letter' : 'Back in motion'}</span>
-                      <span className="action-arrow" aria-hidden="true">↗</span>
+                      <span>{status === 'ready' ? 'START RUN' : 'RESUME'}</span>
+                      <span className="action-arrow" aria-hidden="true">▶</span>
                     </button>
                     {status === 'paused' && (
                       <div className="secondary-row">
-                        <button type="button" className="quiet-action" data-testid="button-restart-paused" onClick={retryStage}>Retry this stage</button>
+                        <button type="button" className="quiet-action" data-testid="button-restart-paused" onClick={retryStage}>RETRY ACT</button>
                       </div>
                     )}
                     {status === 'ready' && (
                       <div className="record-strip" data-testid="status-best-record">
-                        <span>Personal best <strong>{bestTimeLabel}</strong></span>
+                        <span>BEST <strong>{bestTimeLabel}</strong></span>
                         <span className="record-divider" />
-                        <span>Top sparks <strong>{record.bestScore}</strong></span>
+                        <span>TOP SCORE <strong>{record.bestScore}</strong></span>
                       </div>
                     )}
                   </>
@@ -1040,7 +1327,7 @@ function App() {
         <ol className="stage-map" aria-label="Six delivery stages">
           {LEVELS.map((level, index) => (
             <li key={level.number} className={index === gameRef.current.levelIndex ? 'stage-current' : index < gameRef.current.levelIndex || status === 'won' ? 'stage-complete' : ''} data-testid={`stage-${level.number}`}>
-              <b>{String(level.number).padStart(2, '0')}</b><span>{level.title}</span>
+              <b>ACT {String(level.number).padStart(2, '0')}</b><span>{level.title}</span>
             </li>
           ))}
         </ol>
@@ -1068,7 +1355,6 @@ function App() {
               onLostPointerCapture={() => setInput('right', false)}
             >→</button>
           </div>
-          <div className="mobile-help">PRESS + HOLD TO MOVE</div>
           <div className="touch-cluster">
             <button
               type="button"
@@ -1080,6 +1366,16 @@ function App() {
               onPointerCancel={setTouch('roll', false)}
               onLostPointerCapture={() => setInput('roll', false)}
             >↓ TUCK</button>
+            <button
+              type="button"
+              className="touch-button wide trick-btn"
+              data-testid="touch-trick"
+              aria-label="Rail trick"
+              onPointerDown={setTouch('trick', true)}
+              onPointerUp={setTouch('trick', false)}
+              onPointerCancel={setTouch('trick', false)}
+              onLostPointerCapture={() => setInput('trick', false)}
+            >★ TRICK</button>
             <button
               type="button"
               className="touch-button wide"
@@ -1094,8 +1390,8 @@ function App() {
         </div>
 
         <footer className="below-game">
-          <div className="below-left"><span className="route-mark">↗</span><span>FAST LINE HOME, HEART IN THE SKY.</span></div>
-          <div className="below-right">↓ HOLD TO CROUCH <span aria-hidden="true">·</span> GOLD: HIGH ROAD · MINT: LOW ROAD</div>
+          <div className="below-left"><span className="route-mark">★</span><span>100 STAR PARCELS = 1UP · MORE PARCELS = FASTER BOOST!</span></div>
+          <div className="below-right">X/SHIFT: RAIL TRICK · ↓ TUCK · SLOPE JUMP: HIGH ROAD</div>
         </footer>
       </div>
     </main>

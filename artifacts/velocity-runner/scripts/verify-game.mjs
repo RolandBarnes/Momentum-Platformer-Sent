@@ -10,15 +10,18 @@ const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const start = app.indexOf('        const level = LEVELS[game.levelIndex];', app.indexOf('const render ='));
 const end = app.indexOf('        if (now - lastHudAt', start);
 assert.ok(start > 0 && end > start, 'Game loop moved; update the verification harness.');
+const loopBody = ts.transpile(app.slice(start, end), { target: ts.ScriptTarget.ES2022 });
 const step = new Function(
-  'game', 'now', 'inputRef', 'finishRef', 'LEVELS',
-  'PLAYER_HEIGHT', 'PLAYER_WIDTH', 'ROLL_HEIGHT', 'WIDTH', 'HEIGHT',
-  'terrainHeight', 'terrainSlope', 'supportingPlatform', app.slice(start, end),
+  'game', 'now', 'inputRef', 'finishRef', 'gameOverRef', 'LEVELS',
+  'PLAYER_HEIGHT', 'PLAYER_WIDTH', 'ROLL_HEIGHT', 'PARCELS_PER_LIFE', 'WIDTH', 'HEIGHT',
+  'terrainHeight', 'terrainSlope', 'supportingPlatform', 'railHeight', 'railSlope', 'boostThreshold',
+  loopBody,
 );
-const tick = (game, frame, inputs, levels = d.LEVELS, finish = () => {}) =>
-  step(game, frame * 16.67, { current: { left: false, right: false, jump: false, roll: false, ...inputs } },
-    { current: finish }, levels, d.PLAYER_HEIGHT, d.PLAYER_WIDTH, d.ROLL_HEIGHT, 1000, 560,
-    d.terrainHeight, d.terrainSlope, d.supportingPlatform);
+const tick = (game, frame, inputs, levels = d.LEVELS, finish = () => {}, gameOver = () => {}) =>
+  step(game, frame * 16.67, { current: { left: false, right: false, jump: false, roll: false, trick: false, ...inputs } },
+    { current: finish }, { current: gameOver }, levels,
+    d.PLAYER_HEIGHT, d.PLAYER_WIDTH, d.ROLL_HEIGHT, d.PARCELS_PER_LIFE, 1000, 560,
+    d.terrainHeight, d.terrainSlope, d.supportingPlatform, d.railHeight, d.railSlope, d.boostThreshold);
 const clean = structuredClone(d.LEVELS);
 for (const level of clean) { level.hazards = []; level.springPads = []; }
 
@@ -47,6 +50,75 @@ assert.ok(speedOnSlope(.32) > 5 && speedOnSlope(.55) < 5, 'Slopes drive tuck mom
 assert.equal(d.supportingPlatform(clean[1], 608, 438), undefined,
   'An overhead track cannot become support merely by being closest.');
 console.log('PASS held crouch, release, slope momentum, and no overhead snapping');
+
+// Verify Stage 4 is snowy Twinkle Frost.
+assert.equal(d.LEVELS[3].theme, 'snow-twinkle');
+assert.equal(d.LEVELS[3].hazardKind, 'icicle');
+
+// Verify 3 starting lives, 100 Star Parcels = 1UP, and 5-parcel drop on hazard hit.
+game = d.createGame(0);
+assert.equal(game.lives, 3, 'Must start with 3 lives.');
+game.parcels = 99;
+game.lifeProgress = 99;
+const firstCoin = game.coins[0];
+game.x = firstCoin.x;
+game.y = firstCoin.y - 19;
+tick(game, 1, {}, clean);
+assert.equal(game.lives, 4, 'Collecting the 100th Star Parcel must award a 1UP.');
+assert.equal(game.lifeProgress, 0);
+
+// Hit by spike with >= 5 Star Parcels loses all Star Parcels and drops 5 bouncing parcels.
+game = d.createGame(0);
+game.parcels = 18;
+const firstHazard = d.LEVELS[0].hazards[0];
+const hazPlatform = d.LEVELS[0].platforms.find(p => !p.route && firstHazard.x >= p.start && firstHazard.x <= p.end);
+game.x = firstHazard.x;
+game.y = d.terrainHeight(hazPlatform, firstHazard.x) - d.PLAYER_HEIGHT;
+tick(game, 1, {}, d.LEVELS);
+assert.equal(game.parcels, 0, 'Hitting a hazard must lose all Star Parcels.');
+assert.equal(game.droppedParcels.length, 5, 'Hitting a hazard with >=5 parcels must drop 5 Star Parcels.');
+assert.equal(game.lives, 3, 'Surviving a hit with Star Parcels must not cost a life.');
+
+// Hit by spike with 0 Star Parcels costs 1 life and triggers Game Over at 0 lives.
+game = d.createGame(0);
+game.parcels = 0;
+game.lives = 1;
+game.x = firstHazard.x;
+game.y = d.terrainHeight(hazPlatform, firstHazard.x) - d.PLAYER_HEIGHT;
+let isGameOver = false;
+tick(game, 1, {}, d.LEVELS, () => {}, () => { isGameOver = true; });
+assert.equal(game.lives, 0);
+assert.equal(isGameOver, true, 'Losing the last life must trigger Game Over.');
+
+// Verify Boost Mode threshold decreases with more Star Parcels and activates Boost Mode.
+const t0 = d.boostThreshold(d.LEVELS[0], 0);
+const t50 = d.boostThreshold(d.LEVELS[0], 50);
+const t100 = d.boostThreshold(d.LEVELS[0], 100);
+assert.ok(t50 < t0 && t100 < t50, 'Boost threshold must lower as Star Parcels increase.');
+game = d.createGame(0);
+game.parcels = 60;
+game.vx = d.boostThreshold(d.LEVELS[0], 60) + 0.5;
+tick(game, 1, { right: true }, clean);
+assert.equal(game.boostActive, true, 'Reaching the parcel-scaled speed threshold must activate Boost Mode.');
+
+// Verify Sonic Advance 3–style grind rails and Sonic Rush–style rail tricks.
+const rail = d.LEVELS[0].rails[0];
+assert.ok(rail, 'Stage 1 must have grind rails.');
+game = d.createGame(0);
+game.x = rail.start + 30;
+game.y = d.railHeight(rail, game.x) - d.PLAYER_HEIGHT - 4;
+game.onGround = false;
+game.vy = 6;
+tick(game, 1, { right: true }, clean);
+assert.equal(game.railId, rail.id, 'Landing on a rail must attach to it.');
+const preTrickSpeed = game.vx;
+const preTrickParcels = game.parcels;
+game.trickQueued = true;
+tick(game, 2, { right: true, trick: true }, clean);
+assert.equal(game.trickCombo, 1, 'Pressing Trick on a rail must execute a rail trick.');
+assert.ok(game.trickTimer > 0 && game.vx > preTrickSpeed && game.parcels >= preTrickParcels + 2,
+  'Rail trick must animate, boost speed, and award Star Parcels.');
+console.log('PASS snowy stage 4, 3 lives, 100-parcel 1UP, 5-parcel drop, rails + tricks, and parcel-scaled Boost Mode');
 
 for (let stage = 0; stage < 6; stage++) {
   const fullLevel = d.LEVELS[stage];

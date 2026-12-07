@@ -2,7 +2,7 @@ export type LevelTheme =
   | "city-night"
   | "star-bedroom"
   | "forest-dawn"
-  | "desert-day"
+  | "snow-twinkle"
   | "neon-circuit"
   | "night-palace";
 
@@ -10,12 +10,13 @@ export type HazardKind =
   | "street"
   | "toy"
   | "thorn"
-  | "cactus"
+  | "icicle"
   | "laser"
   | "shadow";
 
 export type Route = "main" | "upper" | "lower";
 export type Platform = { start: number; end: number; top: number; profile?: { x: number; y: number }[]; route?: Route };
+export type Rail = { id: number; start: number; end: number; points: { x: number; y: number }[]; route?: Route };
 
 // Shared by collision, scenery, and objects so the visible track is always solid.
 export function terrainHeight(platform: Platform, x: number): number {
@@ -40,6 +41,28 @@ export function terrainSlope(platform: Platform, x: number): number {
   return right > left ? (terrainHeight(platform, right) - terrainHeight(platform, left)) / (right - left) : 0;
 }
 
+export function railHeight(rail: Rail, x: number): number {
+  const points = rail.points;
+  if (!points.length) return 380;
+  const localX = Math.max(rail.start, Math.min(rail.end, x));
+  for (let i = 1; i < points.length; i += 1) {
+    const a = points[i - 1];
+    const b = points[i];
+    if (localX <= b.x) {
+      const t = (localX - a.x) / Math.max(1, b.x - a.x);
+      const eased = (1 - Math.cos(t * Math.PI)) / 2;
+      return a.y + (b.y - a.y) * eased;
+    }
+  }
+  return points[points.length - 1].y;
+}
+
+export function railSlope(rail: Rail, x: number): number {
+  const left = Math.max(rail.start, x - 2);
+  const right = Math.min(rail.end, x + 2);
+  return right > left ? (railHeight(rail, right) - railHeight(rail, left)) / (right - left) : 0;
+}
+
 export function supportingPlatform(level: LevelDefinition, x: number, feet: number): Platform | undefined {
   const closest = level.platforms
     .filter(platform => x >= platform.start && x <= platform.end)
@@ -49,9 +72,20 @@ export function supportingPlatform(level: LevelDefinition, x: number, feet: numb
   // An overlapping route is not support unless it actually touches the skates.
   return closest && Math.abs(terrainHeight(closest, x) - feet) <= 8 ? closest : undefined;
 }
+
+// Sonic Advance 2–style boost threshold: lowers as you hold more Star Parcels.
+export function boostThreshold(level: LevelDefinition, parcels: number): number {
+  const base = level.speedLimit * 0.92;
+  const floor = level.speedLimit * 0.46;
+  return Math.max(floor, base - Math.min(100, Math.max(0, parcels)) * 0.042);
+}
+
 export type Coin = { x: number; y: number; taken: boolean };
+export type DroppedParcel = { x: number; y: number; vx: number; vy: number; life: number; pickupDelay: number };
 export type Hazard = { x: number; kind: HazardKind };
 export type Particle = { x: number; y: number; life: number; color: string };
+export type Afterimage = { x: number; y: number; vx: number; pose: string; life: number };
+export type Callout = { text: string; x: number; y: number; life: number; color: string };
 
 export type LevelDefinition = {
   number: number;
@@ -65,6 +99,7 @@ export type LevelDefinition = {
   gravity: number;
   hazardKind: HazardKind;
   platforms: Platform[];
+  rails: Rail[];
   coins: [number, number][];
   hazards: Hazard[];
   springPads: number[];
@@ -83,9 +118,22 @@ export type GameState = {
   onGround: boolean;
   rolling: boolean;
   jumpQueued: boolean;
+  trickQueued: boolean;
+  railId: number | null;
+  trickTimer: number;
+  trickCooldown: number;
+  trickCombo: number;
+  trickName: string;
+  boostActive: boolean;
   elapsed: number;
   score: number;
+  parcels: number;
+  lifeProgress: number;
+  lives: number;
   coins: Coin[];
+  droppedParcels: DroppedParcel[];
+  afterimages: Afterimage[];
+  callouts: Callout[];
   camera: number;
   cameraY: number;
   checkpoint: number;
@@ -157,15 +205,15 @@ const levelSeeds: LevelSeed[] = [
     hazardDensity: 1.2,
   },
   {
-    title: "Mirage Dunes",
-    setting: "THE SUNLIT WASTE",
-    theme: "desert-day",
+    title: "Twinkle Frost",
+    setting: "THE CRYSTAL SNOWWAY",
+    theme: "snow-twinkle",
     difficulty: 4,
     speedLimit: 9.2,
     acceleration: 0.5,
     jumpPower: 13.1,
     gravity: 0.59,
-    hazardKind: "cactus",
+    hazardKind: "icicle",
     lengths: [550, 440, 420, 410, 395, 405, 570],
     gaps: [112, 135, 150, 170, 182, 192],
     heights: [438, 420, 438, 408, 438, 414, 438],
@@ -252,10 +300,10 @@ function buildPlatforms(seed: LevelSeed): Platform[] {
 
 function buildCoins(platforms: Platform[], difficulty: number): [number, number][] {
   return platforms.flatMap((platform, platformIndex) => {
-    const step = 116 - Math.min(22, difficulty * 3);
-    const count = Math.max(2, Math.floor((platform.end - platform.start - 130) / step));
+    const step = 104 - Math.min(20, difficulty * 3);
+    const count = Math.max(2, Math.floor((platform.end - platform.start - 110) / step));
     return Array.from({ length: count }, (_, index) => {
-      const x = platform.start + 76 + index * step;
+      const x = platform.start + 68 + index * step;
       const arc = [0, 18, 34, 18][(index + platformIndex) % 4];
       return [x, terrainHeight(platform, x) - 53 - arc] as [number, number];
     });
@@ -304,6 +352,77 @@ function buildBranchRoutes(main: Platform[], difficulty: number): Platform[] {
   return branches;
 }
 
+function buildRails(main: Platform[], branches: Platform[]): Rail[] {
+  const rails: Rail[] = [];
+  let nextId = 1;
+  // Sonic Advance 3–style curved grind rails bridging gaps and crowning high routes.
+  const gapPairs: [number, number][] = [[1, 2], [4, 5]];
+  for (const [aIdx, bIdx] of gapPairs) {
+    const a = main[aIdx];
+    const b = main[bIdx];
+    if (!a || !b) continue;
+    const start = a.end - 55;
+    const end = b.start + 155;
+    const mid = (start + end) / 2;
+    const yStart = a.top - 52;
+    const yMid = Math.min(a.top, b.top) - 82;
+    const yEnd = b.top - 36;
+    rails.push({
+      id: nextId++,
+      start,
+      end,
+      route: "main",
+      points: [
+        { x: start, y: yStart },
+        { x: mid, y: yMid },
+        { x: end, y: yEnd },
+      ],
+    });
+  }
+  // Sky rails connecting the upper gold path gaps.
+  const uppers = branches.filter(p => p.route === "upper");
+  for (let i = 0; i < uppers.length; i += 2) {
+    const first = uppers[i];
+    const second = uppers[i + 1];
+    if (!first || !second) continue;
+    const start = first.end - 44;
+    const end = second.start + 115;
+    const mid = (start + end) / 2;
+    const y = Math.min(first.top, second.top) - 44;
+    rails.push({
+      id: nextId++,
+      start,
+      end,
+      route: "upper",
+      points: [
+        { x: start, y: y + 8 },
+        { x: mid, y: y - 16 },
+        { x: end, y: y + 6 },
+      ],
+    });
+  }
+  // Finale grind rail onto the last platform.
+  const penult = main[main.length - 2];
+  const last = main[main.length - 1];
+  if (penult && last && main.length > 6) {
+    const start = penult.end - 45;
+    const end = last.start + 170;
+    const mid = (start + end) / 2;
+    rails.push({
+      id: nextId++,
+      start,
+      end,
+      route: "main",
+      points: [
+        { x: start, y: penult.top - 50 },
+        { x: mid, y: Math.min(penult.top, last.top) - 76 },
+        { x: end, y: last.top - 34 },
+      ],
+    });
+  }
+  return rails;
+}
+
 function buildHazards(
   platforms: Platform[],
   density: number,
@@ -330,6 +449,7 @@ function buildHazards(
 function buildLevel(seed: LevelSeed, number: number): LevelDefinition {
   const platforms = buildPlatforms(seed);
   const branches = buildBranchRoutes(platforms, seed.difficulty);
+  const rails = buildRails(platforms, branches);
   const finishX = platforms[platforms.length - 1].end - 110;
   const checkpoints = platforms
     .filter((_, index) => index > 1 && index < platforms.length - 2 && index % 3 === 0)
@@ -352,13 +472,21 @@ function buildLevel(seed: LevelSeed, number: number): LevelDefinition {
     gravity: seed.gravity,
     hazardKind: seed.hazardKind,
     platforms: [...platforms, ...branches],
+    rails,
     coins: [
       ...buildCoins(platforms, seed.difficulty),
       ...branches.flatMap(platform => {
-        const count = Math.floor((platform.end - platform.start - 80) / 78);
+        const count = Math.floor((platform.end - platform.start - 80) / 72);
         return Array.from({ length: count }, (_, i) => {
-          const x = platform.start + 42 + i * 78;
+          const x = platform.start + 40 + i * 72;
           return [x, terrainHeight(platform, x) - 30] as [number, number];
+        });
+      }),
+      ...rails.flatMap(rail => {
+        const count = Math.max(3, Math.floor((rail.end - rail.start - 40) / 52));
+        return Array.from({ length: count }, (_, i) => {
+          const x = rail.start + 24 + i * 52;
+          return [x, railHeight(rail, x) - 34] as [number, number];
         });
       }),
     ],
@@ -374,8 +502,17 @@ export const LEVELS = levelSeeds.map((seed, index) => buildLevel(seed, index + 1
 export const PLAYER_WIDTH = 34;
 export const PLAYER_HEIGHT = 56;
 export const ROLL_HEIGHT = 30;
+export const STARTING_LIVES = 3;
+export const PARCELS_PER_LIFE = 100;
 
-export function createGame(levelIndex = 0, score = 0, elapsed = 0): GameState {
+export function createGame(
+  levelIndex = 0,
+  score = 0,
+  elapsed = 0,
+  lives = STARTING_LIVES,
+  parcels = 0,
+  lifeProgress = 0,
+): GameState {
   const level = LEVELS[levelIndex];
   const spawnX = level.platforms[0].start + 92;
   return {
@@ -388,9 +525,22 @@ export function createGame(levelIndex = 0, score = 0, elapsed = 0): GameState {
     onGround: true,
     rolling: false,
     jumpQueued: false,
+    trickQueued: false,
+    railId: null,
+    trickTimer: 0,
+    trickCooldown: 0,
+    trickCombo: 0,
+    trickName: "",
+    boostActive: false,
     elapsed,
     score,
+    parcels,
+    lifeProgress,
+    lives,
     coins: level.coins.map(([x, y]) => ({ x, y, taken: false })),
+    droppedParcels: [],
+    afterimages: [],
+    callouts: [],
     camera: 0,
     cameraY: 0,
     checkpoint: spawnX,

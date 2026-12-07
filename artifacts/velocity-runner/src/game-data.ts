@@ -3,6 +3,9 @@ export type LevelTheme =
   | "star-bedroom"
   | "forest-dawn"
   | "snow-twinkle"
+  | "desert-oasis"
+  | "levitated-ruin"
+  | "airship-fortress"
   | "neon-circuit"
   | "night-palace";
 
@@ -11,6 +14,9 @@ export type HazardKind =
   | "toy"
   | "thorn"
   | "icicle"
+  | "scarab"
+  | "rune"
+  | "cannon"
   | "laser"
   | "shadow";
 
@@ -83,6 +89,8 @@ export function boostThreshold(level: LevelDefinition, parcels: number): number 
 export type Coin = { x: number; y: number; taken: boolean };
 export type DroppedParcel = { x: number; y: number; vx: number; vy: number; life: number; pickupDelay: number };
 export type Hazard = { x: number; kind: HazardKind };
+export type EnemyDef = { id: number; kind: "gargoyle"; baseX: number; baseY: number; rangeX: number; ampY: number; speed: number; phase: number };
+export type EnemyState = EnemyDef & { x: number; y: number; vx: number; defeated: boolean };
 export type Particle = { x: number; y: number; life: number; color: string };
 export type Afterimage = { x: number; y: number; vx: number; pose: string; life: number };
 export type Callout = { text: string; x: number; y: number; life: number; color: string };
@@ -100,6 +108,7 @@ export type LevelDefinition = {
   hazardKind: HazardKind;
   platforms: Platform[];
   rails: Rail[];
+  enemies: EnemyDef[];
   coins: [number, number][];
   hazards: Hazard[];
   springPads: number[];
@@ -131,6 +140,7 @@ export type GameState = {
   lifeProgress: number;
   lives: number;
   coins: Coin[];
+  enemies: EnemyState[];
   droppedParcels: DroppedParcel[];
   afterimages: Afterimage[];
   callouts: Callout[];
@@ -220,28 +230,73 @@ const levelSeeds: LevelSeed[] = [
     hazardDensity: 1.45,
   },
   {
-    title: "Prism Circuit",
-    setting: "THE NEON NETWORK",
-    theme: "neon-circuit",
+    title: "Sand Oasis",
+    setting: "THE SUNLIT DUNES",
+    theme: "desert-oasis",
     difficulty: 5,
+    speedLimit: 9.4,
+    acceleration: 0.51,
+    jumpPower: 13.2,
+    gravity: 0.59,
+    hazardKind: "scarab",
+    lengths: [545, 430, 415, 405, 390, 400, 565],
+    gaps: [116, 138, 156, 174, 186, 198],
+    heights: [438, 416, 438, 404, 434, 412, 438],
+    hazardDensity: 1.5,
+  },
+  {
+    title: "Levitated Ruin",
+    setting: "THE GARGOYLE SKIES",
+    theme: "levitated-ruin",
+    difficulty: 6,
     speedLimit: 9.6,
     acceleration: 0.52,
     jumpPower: 13.3,
     gravity: 0.6,
+    hazardKind: "rune",
+    lengths: [540, 420, 410, 395, 385, 390, 405, 540],
+    gaps: [120, 142, 160, 178, 190, 200, 210],
+    heights: [438, 412, 436, 402, 430, 406, 436, 420],
+    hazardDensity: 1.55,
+  },
+  {
+    title: "Airship Fortress",
+    setting: "THE SKY ARMADA",
+    theme: "airship-fortress",
+    difficulty: 7,
+    speedLimit: 9.8,
+    acceleration: 0.53,
+    jumpPower: 13.4,
+    gravity: 0.6,
+    hazardKind: "cannon",
+    lengths: [535, 415, 400, 390, 380, 375, 395, 530],
+    gaps: [122, 146, 164, 182, 194, 204, 214],
+    heights: [438, 410, 438, 400, 428, 406, 438, 418],
+    hazardDensity: 1.65,
+  },
+  {
+    title: "Prism Circuit",
+    setting: "THE NEON NETWORK",
+    theme: "neon-circuit",
+    difficulty: 8,
+    speedLimit: 10,
+    acceleration: 0.54,
+    jumpPower: 13.5,
+    gravity: 0.61,
     hazardKind: "laser",
     lengths: [535, 405, 395, 380, 375, 365, 390, 510],
-    gaps: [120, 145, 164, 180, 194, 205, 216],
+    gaps: [124, 148, 166, 184, 196, 206, 218],
     heights: [438, 410, 438, 400, 430, 405, 438, 420],
-    hazardDensity: 1.65,
+    hazardDensity: 1.75,
   },
   {
     title: "Night Palace",
     setting: "THE MOONLIT PALACE",
     theme: "night-palace",
-    difficulty: 6,
-    speedLimit: 10,
-    acceleration: 0.54,
-    jumpPower: 13.5,
+    difficulty: 9,
+    speedLimit: 10.2,
+    acceleration: 0.55,
+    jumpPower: 13.6,
     gravity: 0.61,
     hazardKind: "shadow",
     lengths: [530, 390, 380, 370, 360, 355, 360, 390, 560],
@@ -269,7 +324,7 @@ function buildPlatforms(seed: LevelSeed): Platform[] {
       top: seed.heights[index] ?? 438,
     };
     const isBranchEntry = index === 0 || index === 3;
-    const amplitude = (isBranchEntry ? 40 : 32) + seed.difficulty * 4;
+    const amplitude = (isBranchEntry ? 40 : 32) + Math.min(26, seed.difficulty * 3);
     if (isBranchEntry) {
       // Branch entries have a downhill-into-uphill launch valley for slope jumps to the high route.
       platform.profile = [
@@ -446,10 +501,34 @@ function buildHazards(
   });
 }
 
+function buildEnemies(platforms: Platform[], theme: LevelTheme): EnemyDef[] {
+  if (theme !== "levitated-ruin") return [];
+  const enemies: EnemyDef[] = [];
+  let id = 1;
+  // Patrolling stone gargoyles swooping over Levitated Ruin platforms.
+  for (let i = 1; i < platforms.length - 1; i += 1) {
+    const p = platforms[i];
+    const midX = Math.round((p.start + p.end) / 2);
+    const groundY = terrainHeight(p, midX);
+    enemies.push({
+      id: id++,
+      kind: "gargoyle",
+      baseX: midX,
+      baseY: groundY - 76 - (i % 2) * 26,
+      rangeX: 78,
+      ampY: 22,
+      speed: 0.0022 + (i % 3) * 0.00035,
+      phase: i * 1.4,
+    });
+  }
+  return enemies;
+}
+
 function buildLevel(seed: LevelSeed, number: number): LevelDefinition {
   const platforms = buildPlatforms(seed);
   const branches = buildBranchRoutes(platforms, seed.difficulty);
   const rails = buildRails(platforms, branches);
+  const enemies = buildEnemies(platforms, seed.theme);
   const finishX = platforms[platforms.length - 1].end - 110;
   const checkpoints = platforms
     .filter((_, index) => index > 1 && index < platforms.length - 2 && index % 3 === 0)
@@ -473,6 +552,7 @@ function buildLevel(seed: LevelSeed, number: number): LevelDefinition {
     hazardKind: seed.hazardKind,
     platforms: [...platforms, ...branches],
     rails,
+    enemies,
     coins: [
       ...buildCoins(platforms, seed.difficulty),
       ...branches.flatMap(platform => {
@@ -538,6 +618,7 @@ export function createGame(
     lifeProgress,
     lives,
     coins: level.coins.map(([x, y]) => ({ x, y, taken: false })),
+    enemies: level.enemies.map(e => ({ ...e, x: e.baseX, y: e.baseY, vx: 0, defeated: false })),
     droppedParcels: [],
     afterimages: [],
     callouts: [],

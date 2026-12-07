@@ -13,6 +13,9 @@ const palettes: Record<LevelDefinition['theme'], Palette> = {
   'star-bedroom': { sky: '#51466f', far: '#79658e', mid: '#a27e9d', near: '#735a82', top: '#efb6c4', side: '#a76588', trim: '#ffe2cd', accent: '#f080ad', hazard: '#b75b8b', coin: '#ffe08a' },
   'forest-dawn': { sky: '#f5b5a4', far: '#ad796f', mid: '#587d68', near: '#345e55', top: '#a9a96e', side: '#65744b', trim: '#f6d38d', accent: '#f19c79', hazard: '#d66e54', coin: '#ffdf75' },
   'snow-twinkle': { sky: '#1b2b5c', far: '#4b6ca8', mid: '#78a5db', near: '#5a82bd', top: '#eef8ff', side: '#699ad3', trim: '#7ef5ff', accent: '#ff82c4', hazard: '#74e8ff', coin: '#ffe57a' },
+  'desert-oasis': { sky: '#3fa7d6', far: '#d69754', mid: '#c97e3f', near: '#9d5d33', top: '#f4c77b', side: '#ba7741', trim: '#46e2d4', accent: '#ff964f', hazard: '#e05848', coin: '#ffe56b' },
+  'levitated-ruin': { sky: '#241d4a', far: '#3e336b', mid: '#51497d', near: '#3a345c', top: '#9ea8bd', side: '#5b617d', trim: '#5ef0d4', accent: '#c98aff', hazard: '#a864ff', coin: '#ffe57f' },
+  'airship-fortress': { sky: '#5c2338', far: '#8c3b36', mid: '#633834', near: '#4a2826', top: '#b87744', side: '#6e3f27', trim: '#ffd15c', accent: '#e84545', hazard: '#404558', coin: '#ffe266' },
   'neon-circuit': { sky: '#111a35', far: '#1d2a4a', mid: '#243655', near: '#172b43', top: '#536b86', side: '#2b405f', trim: '#54e5dc', accent: '#f46dbb', hazard: '#ff53a8', coin: '#ffe278' },
   'night-palace': { sky: '#111631', far: '#202849', mid: '#29385a', near: '#202947', top: '#8994ae', side: '#4d587d', trim: '#f0d78d', accent: '#d7b8e8', hazard: '#a782c6', coin: '#ffdf83' },
 };
@@ -304,6 +307,176 @@ function drawSnow(ctx: CanvasRenderingContext2D, camera: number, now: number) {
   }
 }
 
+function drawDesertOasis(ctx: CanvasRenderingContext2D, camera: number, now: number) {
+  // 32-bit Sand Oasis (Sonic & the Secret Rings) + Sandopolis Act 1 (Sonic & Knuckles).
+  skyBands(ctx, 0, ['#2c84c7', '#43a5db', '#6cc6df', '#b4dfc7', '#f6d897', '#f5b871'], 64);
+  // Blazing pixel sun with stepped golden halo.
+  const sunX = 760 - camera * .04;
+  block(ctx, sunX - 38, 62, 76, 76, '#ffe585');
+  block(ctx, sunX - 28, 52, 56, 96, '#ffe585');
+  block(ctx, sunX - 48, 72, 96, 56, '#ffe585');
+  block(ctx, sunX - 24, 72, 48, 48, '#fff8cf');
+  // Distant Sandopolis Act 1 stepped sandstone pyramids.
+  for (let i = 0; i < 6; i += 1) {
+    const x = repeatX(i * 250 - 30, camera, .1, 1500) - 180;
+    const h = 118 + (i % 2) * 34;
+    const baseY = 344;
+    poly(ctx, [[x, baseY], [x + h, baseY - h], [x + h * 2, baseY]], '#e0a55a');
+    poly(ctx, [[x + h, baseY - h], [x + h * 2, baseY], [x + h + 24, baseY]], '#b26d39');
+    poly(ctx, [[x + h - 18, baseY - h + 18], [x + h, baseY - h], [x + h + 18, baseY - h + 18]], '#ffe587');
+    for (let s = 1; s < 5; s += 1) {
+      fb(ctx, x + s * 22, baseY - s * 22, h * 2 - s * 44, F, '#c78342');
+    }
+  }
+  // Golden rolling dunes.
+  for (let i = 0; i < 10; i += 1) {
+    const x = repeatX(i * 155, camera, .18, 1550) - 140;
+    const y = 312 + (i % 2) * 18;
+    poly(ctx, [[x - 30, 390], [x + 65, y], [x + 170, 390]], '#e8af62');
+    poly(ctx, [[x + 65, y], [x + 170, 390], [x + 95, 390]], '#c68142');
+    fb(ctx, x + 40, y + 6, 48, F, '#ffd996');
+  }
+  // Sand Oasis turquoise lagoon with shimmering pixel ripples & carved ruin arches.
+  block(ctx, 0, 356, W, 204, '#24a8b8');
+  block(ctx, 0, 356, W, 10, '#6ff2e8');
+  const glint = Math.floor(now / 180);
+  for (let i = 0; i < 16; i += 1) {
+    const wx = repeatX(i * 78 + (glint % 4) * 8, camera, .28, 1248) - 60;
+    const wy = 374 + (i % 5) * 26;
+    fb(ctx, wx, wy, 28 + (i % 3) * 10, 3, i % 2 ? '#aefcf5' : '#40d2db');
+  }
+  // Midground Sand Oasis sandstone ruin arches & palm trees.
+  for (let i = 0; i < 8; i += 1) {
+    const x = repeatX(i * 186 + 32, camera, .26, 1488) - 140;
+    if (i % 2 === 0) {
+      // Carved sandstone ruin archway with turquoise mosaic band.
+      block(ctx, x, 266, 18, 96, '#d99a54');
+      block(ctx, x + 58, 266, 18, 96, '#d99a54');
+      block(ctx, x - 6, 254, 88, 16, '#f0be74');
+      block(ctx, x + 4, 258, 68, 6, '#39cfc8');
+      fb(ctx, x, 266, F, 96, '#ffe0a3');
+      fb(ctx, x + 14, 266, F, 96, '#9e6232');
+      fb(ctx, x + 72, 266, F, 96, '#9e6232');
+    } else {
+      // Oasis date palm with swaying pixel fronds.
+      const sway = Math.round(Math.sin(now * .002 + i) * 3);
+      block(ctx, x + 22, 268, 12, 92, '#8c5532');
+      for (let r = 0; r < 7; r += 1) fb(ctx, x + 22, 274 + r * 12, 12, F, '#c78550');
+      block(ctx, x - 6 + sway, 254, 34, 12, '#3d8f58');
+      block(ctx, x + 26 + sway, 252, 36, 12, '#3d8f58');
+      block(ctx, x + 4 + sway, 242, 42, 12, '#58b368');
+      block(ctx, x - 12 + sway, 264, 18, 10, '#2e7348');
+      block(ctx, x + 52 + sway, 262, 18, 10, '#2e7348');
+      fb(ctx, x + 10 + sway, 242, 24, F, '#8fe084');
+    }
+  }
+}
+
+function drawLevitatedRuin(ctx: CanvasRenderingContext2D, camera: number, now: number) {
+  // 32-bit Levitated Ruin (Sonic & the Secret Rings) floating temple skies.
+  skyBands(ctx, 0, ['#151233', '#231e4d', '#372a66', '#543b78', '#7d4d7c', '#b3717e'], 66);
+  // Distant drifting storm clouds and stars.
+  for (let i = 0; i < 20; i += 1) {
+    const x = repeatX(i * 83 + 11, camera, .06, 1360) - 80;
+    const y = 20 + ((i * 37) % 140);
+    block(ctx, x, y, i % 3 === 0 ? 5 : 3, 3, i % 4 === 0 ? '#7ef5e2' : '#f2d9ff');
+  }
+  for (let i = 0; i < 8; i += 1) {
+    const x = repeatX(i * 190 + Math.floor(now / 120), camera, .09, 1520) - 180;
+    const y = 115 + (i % 3) * 58;
+    block(ctx, x, y, 120, 18, '#46376e');
+    block(ctx, x + 18, y - 10, 76, 12, '#5d4785');
+    fb(ctx, x + 22, y - 10, 56, F, '#8e6ca8');
+  }
+  // Floating ancient sky islands with broken temple columns & glowing cyan runes.
+  for (let i = 0; i < 7; i += 1) {
+    const x = repeatX(i * 214 - 20, camera, .16, 1498) - 160;
+    const bob = Math.round(Math.sin(now * .0016 + i * 1.1) * 7);
+    const y = 175 + (i % 3) * 44 + bob;
+    // Floating stone island base.
+    block(ctx, x, y, 108, 20, '#6a7291');
+    fb(ctx, x, y, 108, F, '#b2bed9');
+    poly(ctx, [[x + 8, y + 20], [x + 100, y + 20], [x + 76, y + 54], [x + 48, y + 70], [x + 24, y + 48]], '#454a6b');
+    // Broken marble columns & glowing rune tablet.
+    block(ctx, x + 14, y - 54, 14, 54, '#8d98b8');
+    block(ctx, x + 78, y - 38, 14, 38, '#8d98b8');
+    block(ctx, x + 10, y - 58, 22, 6, '#c2cde6');
+    fb(ctx, x + 14, y - 54, F, 54, '#d8e2f5');
+    // Levitation crystal rune glowing beneath the island.
+    const pulse = Math.floor(now / 260 + i) % 2 ? '#5ef5dc' : '#b78cff';
+    block(ctx, x + 46, y + 26, 12, 16, pulse);
+    fb(ctx, x + 49, y + 29, 6, 8, '#ffffff');
+  }
+  // Midground shattered viaduct arches hovering over abyssal mist.
+  for (let i = 0; i < 9; i += 1) {
+    const x = repeatX(i * 158 + 20, camera, .28, 1422) - 140;
+    const y = 326 + (i % 2) * 20;
+    block(ctx, x, y, 20, 140, '#3e4263');
+    block(ctx, x + 74, y, 20, 140, '#3e4263');
+    block(ctx, x - 4, y - 14, 102, 18, '#5b6187');
+    fb(ctx, x - 4, y - 14, 102, F, '#96a0c4');
+    fb(ctx, x + 36, y - 8, 22, 4, '#5ef5dc');
+  }
+  // Swirling lower cloud abyss.
+  block(ctx, 0, 412, W, 148, '#281f47');
+  dither(ctx, 0, 396, W, 24, '#4c3870', 2);
+}
+
+function drawAirshipFortress(ctx: CanvasRenderingContext2D, camera: number, now: number) {
+  // 32-bit Bowser's Airship Fortress (Paper Mario: Sticker Star) sky armada.
+  skyBands(ctx, 0, ['#2e132b', '#521d36', '#7d2d3b', '#ad453c', '#db6e44', '#f5a559'], 64);
+  // Billowing storybook sunset storm clouds.
+  for (let i = 0; i < 10; i += 1) {
+    const x = repeatX(i * 145 + Math.floor(now / 95), camera, .12, 1450) - 160;
+    const y = 278 + (i % 3) * 32;
+    block(ctx, x, y, 130, 44, '#52283c');
+    block(ctx, x + 22, y - 14, 84, 24, '#7a3b47');
+    fb(ctx, x + 26, y - 14, 72, F, '#f5a864');
+  }
+  // Distant Paper Mario–style wooden flying galleons with stitched sails & propellers.
+  for (let i = 0; i < 5; i += 1) {
+    const x = repeatX(i * 310 + 40, camera, .16, 1550) - 220;
+    const bob = Math.round(Math.sin(now * .002 + i * 1.5) * 6);
+    const y = 138 + (i % 3) * 38 + bob;
+    // Wooden galleon hull with bold dark craft outline.
+    block(ctx, x - 2, y - 2, 114, 34, '#24121c');
+    block(ctx, x, y, 110, 30, '#8c4c2b');
+    block(ctx, x, y, 110, 8, '#c97a40');
+    block(ctx, x + 94, y - 12, 22, 18, '#545b70'); // iron prow ram
+    fb(ctx, x + 18, y + 12, 10, 10, '#ffd45e'); // brass portholes
+    fb(ctx, x + 46, y + 12, 10, 10, '#ffd45e');
+    fb(ctx, x + 74, y + 12, 10, 10, '#ffd45e');
+    // Mast & stitched cream sail + crimson pennant.
+    block(ctx, x + 48, y - 58, 8, 58, '#542c1a');
+    block(ctx, x + 22, y - 48, 56, 36, '#f7ecd4');
+    fb(ctx, x + 22, y - 48, 56, F, '#ffffff');
+    fb(ctx, x + 24, y - 30, 52, F, '#d9c5a3');
+    block(ctx, x + 40, y - 40, 18, 16, '#d93838'); // royal crest
+    const flap = Math.floor(now / 150 + i) % 2 ? 4 : 0;
+    block(ctx, x + 56, y - 58, 24, 10, '#e03a3a');
+    block(ctx, x + 78, y - 56 + flap, 12, 6, '#ffd15c');
+    // Spinning wooden propeller at stern.
+    const spin = Math.floor(now / 70 + i) % 2;
+    block(ctx, x - 14, y + (spin ? 2 : 10), 12, spin ? 26 : 10, '#d9a45b');
+  }
+  // Midground towering airship fortress masts, iron chains, and riveted deck hull.
+  for (let i = 0; i < 8; i += 1) {
+    const x = repeatX(i * 195, camera, .28, 1560) - 120;
+    block(ctx, x, 240, 16, 170, '#4f2a1c');
+    fb(ctx, x, 240, F, 170, '#8f5232');
+    block(ctx, x - 18, 272, 52, 8, '#3d4257');
+    fb(ctx, x - 14, 274, 4, 4, '#ffd15c');
+    fb(ctx, x + 26, 274, 4, 4, '#ffd15c');
+    // Royal crimson banner hanging from crossbar.
+    block(ctx, x - 6, 280, 28, 42, '#c93038');
+    block(ctx, x - 2, 286, 20, 4, '#ffd15c');
+    block(ctx, x + 4, 296, 8, 14, '#ffd15c');
+  }
+  block(ctx, 0, 384, W, 176, '#381e24');
+  block(ctx, 0, 384, W, 8, '#7a4228');
+  fb(ctx, 0, 384, W, F, '#c97a40');
+}
+
 function drawCircuit(ctx: CanvasRenderingContext2D, camera: number, now: number) {
   block(ctx, 0, 0, W, H, '#111a34');
   for (let i = 0; i < 16; i += 1) block(ctx, repeatX(i * 82, camera, .13, 1312) - 50, 0, 2, 337, '#1c2a49');
@@ -382,6 +555,9 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, level: LevelDefinition, gam
     case 'star-bedroom': drawBedroom(ctx, game.camera, now); break;
     case 'forest-dawn': drawForest(ctx, game.camera, now); break;
     case 'snow-twinkle': drawSnow(ctx, game.camera, now); break;
+    case 'desert-oasis': drawDesertOasis(ctx, game.camera, now); break;
+    case 'levitated-ruin': drawLevitatedRuin(ctx, game.camera, now); break;
+    case 'airship-fortress': drawAirshipFortress(ctx, game.camera, now); break;
     case 'neon-circuit': drawCircuit(ctx, game.camera, now); break;
     case 'night-palace': drawPalace(ctx, game.camera, now); break;
   }
@@ -438,6 +614,17 @@ function drawPlatform(ctx: CanvasRenderingContext2D, platform: Platform, camera:
         if ((column + r * 3) % 6 === 0) fb(ctx, cx, ry + (column % 3), F * 2, F, '#d4f6ff');
         if ((column * 2 + r) % 7 === 0) fb(ctx, cx, ry + 4, F, F, '#4a7bb8');
         if (r === 3 && column % 5 === 0) fb(ctx, cx, top + 62, F, 4 + (column % 3) * 3, '#9beeff');
+      } else if (theme === 'desert-oasis') {
+        if (r % 2 === 0 && (column + off) % 8 === 0) fb(ctx, cx, ry, F, 10, '#8c4e24');
+        if ((column + r * 2) % 9 === 0) fb(ctx, cx, ry + 2, F * 2, F, '#ffe099');
+        if (r === 1 && column % 6 === 0) fb(ctx, cx, ry, F, F, '#46e2d4');
+      } else if (theme === 'levitated-ruin') {
+        fb(ctx, cx, ry, F, F, shade);
+        if ((column + off) % 7 === 0) fb(ctx, cx, ry, F, 10, '#363b59');
+        if (r === 1 && column % 10 === 0) fb(ctx, cx, ry + 2, F * 2, F, '#5ef0d4');
+      } else if (theme === 'airship-fortress') {
+        if (r === 0 || r === 2) fb(ctx, cx, ry, columnWidth, F, '#422215');
+        if (column % 10 === 0 && (r === 1 || r === 3)) fb(ctx, cx, ry + 2, F * 2, F * 2, '#ffd15c');
       } else if (theme === 'neon-circuit') {
         if (r === 2) fb(ctx, cx, ry, F, F, column % 4 === 0 ? pal.trim : shade);
         if (column % 16 === r * 3) fb(ctx, cx, ry - 8, F, 16, '#1d2c4a');
@@ -461,6 +648,16 @@ function drawPlatform(ctx: CanvasRenderingContext2D, platform: Platform, camera:
     } else if (theme === 'snow-twinkle') {
       block(ctx, tx, top + 17, 22, 5, '#b6ecff');
       block(ctx, tx + 14, top + 27, 9, 6, '#eefaff');
+    } else if (theme === 'desert-oasis') {
+      block(ctx, tx, top + 18, 24, 5, '#46e2d4');
+      block(ctx, tx + 6, top + 28, 12, 6, '#ffd980');
+    } else if (theme === 'levitated-ruin') {
+      block(ctx, tx, top + 18, 18, 4, '#5ef0d4');
+      block(ctx, tx + 8, top + 26, 6, 8, '#c98aff');
+    } else if (theme === 'airship-fortress') {
+      block(ctx, tx, top + 17, 26, 14, '#474c63');
+      block(ctx, tx + 4, top + 21, 5, 5, '#ffd15c');
+      block(ctx, tx + 17, top + 21, 5, 5, '#ffd15c');
     } else if (theme === 'neon-circuit') {
       block(ctx, tx, top + 20, 25, 3, pal.trim);
       block(ctx, tx + 19, top + 23, 3, 9, pal.accent);
@@ -522,6 +719,29 @@ function drawHazard(ctx: CanvasRenderingContext2D, xWorld: number, kind: LevelDe
       block(ctx, sx + 5, top - peak + 6, 3, 9, '#ffffff');
     }
     block(ctx, x - 23, top - 4, 48, 5, '#d6f5ff');
+  } else if (kind === 'scarab') {
+    // Sand Oasis / Sandopolis golden sandstone spike trap.
+    for (let i = 0; i < 3; i += 1) {
+      const sx = x - 21 + i * 15;
+      poly(ctx, [[sx, top], [sx + 8, top - 24 - (i === 1 ? 6 : 0)], [sx + 16, top]], '#e69b3e');
+      block(ctx, sx + 6, top - 16, 4, 6, '#46e2d4');
+    }
+    block(ctx, x - 22, top - 5, 48, 6, '#8c4b23');
+    block(ctx, x - 18, top - 4, 40, 3, '#ffd978');
+  } else if (kind === 'rune') {
+    // Levitated Ruin cursed crystal spire.
+    poly(ctx, [[x - 16, top], [x, top - 32], [x + 16, top]], '#7e4ce0');
+    poly(ctx, [[x - 8, top], [x, top - 24], [x + 8, top]], '#5ef0d4');
+    block(ctx, x - 20, top - 5, 40, 6, '#4c5273');
+  } else if (kind === 'cannon') {
+    // Paper Mario: Sticker Star–style iron cannon turret with spiked rim.
+    block(ctx, x - 20, top - 10, 40, 10, '#303447');
+    block(ctx, x - 14, top - 26, 28, 18, '#4a506b');
+    block(ctx, x - 10, top - 22, 20, 6, '#1f2230');
+    block(ctx, x - 18, top - 16, 6, 6, '#ffd15c');
+    block(ctx, x + 12, top - 16, 6, 6, '#ffd15c');
+    const spark = Math.floor(now / 180) % 2 ? '#ffe052' : '#ff5733';
+    block(ctx, x - 3, top - 32, 6, 6, spark);
   } else if (kind === 'laser') {
     const active = Math.floor(now / 500) % 3 !== 0;
     block(ctx, x - 20, top - 7, 40, 7, '#364965');
@@ -636,6 +856,37 @@ function drawCoins(ctx: CanvasRenderingContext2D, game: GameState, pal: Palette,
   }
 }
 
+function drawGargoyles(ctx: CanvasRenderingContext2D, game: GameState, now: number) {
+  for (const enemy of game.enemies) {
+    if (enemy.defeated) continue;
+    const x = screenX(enemy.x, game.camera);
+    if (x < -60 || x > W + 60) continue;
+    const y = enemy.y;
+    const flap = Math.floor(now / 140 + enemy.id) % 2 === 0;
+    const wingY = flap ? -14 : 2;
+    // Bat-like stone wings with dark 32-bit pixel rim.
+    poly(ctx, [[x - 8, y - 2], [x - 32, y + wingY - 8], [x - 26, y + wingY + 12], [x - 8, y + 8]], '#4f5578');
+    poly(ctx, [[x + 8, y - 2], [x + 32, y + wingY - 8], [x + 26, y + wingY + 12], [x + 8, y + 8]], '#4f5578');
+    fb(ctx, x - 28, y + wingY - 4, 16, F, '#96a0c4');
+    fb(ctx, x + 12, y + wingY - 4, 16, F, '#96a0c4');
+    // Gargoyle stone torso & legs.
+    block(ctx, x - 12, y - 10, 24, 24, '#24223b');
+    block(ctx, x - 10, y - 8, 20, 20, '#6a7094');
+    fb(ctx, x - 8, y - 6, 16, 4, '#9ba4c7');
+    // Horned head.
+    block(ctx, x - 12, y - 20, 6, 10, '#4f5578');
+    block(ctx, x + 6, y - 20, 6, 10, '#4f5578');
+    block(ctx, x - 9, y - 14, 18, 12, '#7d85ab');
+    // Glowing crimson/gold gargoyle eyes.
+    const eyeCol = Math.floor(now / 250 + enemy.id) % 2 ? '#ff4d79' : '#ffe052';
+    block(ctx, x - 6, y - 10, 4, 4, eyeCol);
+    block(ctx, x + 2, y - 10, 4, 4, eyeCol);
+    // Claws.
+    block(ctx, x - 9, y + 12, 6, 6, '#3a3f5c');
+    block(ctx, x + 3, y + 12, 6, 6, '#3a3f5c');
+  }
+}
+
 function drawCallouts(ctx: CanvasRenderingContext2D, game: GameState) {
   ctx.save();
   ctx.font = 'bold 14px monospace';
@@ -680,43 +931,47 @@ const HEAD = [
   'h..HhH.SSSSS.HhH',
   'd..hH........Hh.',
 ];
+// Main character outfit inspired by Mean Girls (2004) & Megan from But I'm a Cheerleader:
+// hot-pink/pastel-pink varsity cheer sweater vest over crisp white collar,
+// pleated pink plaid/cheer mini skirt, striped white cheer socks, and pink/white skates,
+// keeping her Sailor Moon–style blonde twin space buns & twin tails.
 const spriteRows: Record<Pose, string[]> = {
   stand: [
     ...HEAD,
-    '.Hh.YTTyTTY.Hh..',
-    '.H.STTTTTTTS.h..',
-    '...STTWTTTTS....',
-    '...Y.tTTTt.Y....',
-    '....JJJJJJJ.....',
-    '....JJj.jJJ.....',
-    '....SS...SS.....',
+    '.Hh.WTWyWTW.Hh..',
+    '.H.STWWTWWTS.h..',
+    '...STTTWTTTS....',
+    '...S.tTTWt.S....',
+    '....KkKkKkK.....',
+    '...KkKkWkKkK....',
     '....WW...WW.....',
+    '....WT...WT.....',
     '...PPPP.PPPP....',
     '...OGOG.OGOG....',
   ],
   runA: [
     ...HEAD,
-    'hHh.YTTyTTY.Hh..',
-    'H..STTTTTTTTTS..',
-    'SS..TTWTTTT..SS.',
-    '....tTTTTt...Y..',
-    '....JJJJJJJ.....',
-    '...JJj...JJ.....',
-    '..SS......SS....',
-    '.WW........WW...',
+    'hHh.WTWyWTW.Hh..',
+    'H..STWWTWWWWTS..',
+    'SS..TTTWTTT..SS.',
+    '....tTTWt....S..',
+    '....KkKkKkK.....',
+    '...KkKk..kKk....',
+    '..WW......WW....',
+    '.WT........WT...',
     'PPPP.......PPPP.',
     'OGOG.......OGOG.',
   ],
   runB: [
     ...HEAD,
-    '.Hh.YTTyTTY.Hh..',
-    '..STTTTTTTTS....',
-    '..S.TTWTTTTS....',
-    '..Y.tTTTTt.SS...',
-    '....JJJJJJJ.....',
-    '.....JJ.JJ......',
-    '.....SS.SS......',
-    '....WW...WW.....',
+    '.Hh.WTWyWTW.Hh..',
+    '..STWWTWWWTS....',
+    '..S.TTTWTTTS....',
+    '..S.tTTWt..SS...',
+    '....KkKkKkK.....',
+    '....KkK.kKk.....',
+    '.....WW.WW......',
+    '....WT...WT.....',
     '..PPPP...PPPP...',
     '..OGOG...OGOG...',
   ],
@@ -725,19 +980,19 @@ const spriteRows: Record<Pose, string[]> = {
     '.dHhHHd..dHHhHd.',
     '.SdTTdHHHHdTTdS.',
     '.ShHdHhHHHHhHdS.',
-    '.YHhdHHSSSSSHhY.',
+    '.SHhdHHSSSSSHhS.',
     'hH.HhSSEeSSEeHH.',
     'Hh.HHSSmSSSmSHh.',
     'H..dHhSSSSSLSSHH',
     'h..HhH.SSSSS.HhH',
-    '...Hh.YTTyTTY.Hh',
-    '...H..TTTTTTT..h',
-    '......TTWTTTT...',
-    '......tTTTTTt...',
-    '......JJJJJJJ...',
-    '.....JJj...jJJ..',
-    '....SS.......SS.',
-    '...WWPPPP..PPPPW',
+    '...Hh.WTWyWTW.Hh',
+    '...H..TWWTWWT..h',
+    '......TTTWTTT...',
+    '......tTTWTt....',
+    '.....KkKkKkKk...',
+    '....KkK...kKk...',
+    '....WW.....WW...',
+    '...WTPPPP..PPPPW',
     '.....OGOG..OGOG.',
     '................',
     '................',
@@ -748,11 +1003,11 @@ const spriteRows: Record<Pose, string[]> = {
     '.hd.dTTdHHdTTd..',
     'hHHHdhHSSSSSHHd.',
     'Hh.HHHSEeSEeSH..',
-    'H..HhHHSSmSLmSY.',
-    '....YTTTyTTTTSS.',
-    '...JJJJtTWTTS...',
-    '..SSJJJJJJSSS...',
-    '.PPPPWSS..WPPPP.',
+    'H..HhHHSSmSLmSS.',
+    '....WTWWyWTWTSS.',
+    '...KkKktTTWTS...',
+    '..WWKkKkKkKWW...',
+    '.PPPPWT...WPPPP.',
     '.OGOG.......OGOG',
     '................',
   ],
@@ -761,17 +1016,17 @@ const spriteRows: Record<Pose, string[]> = {
     'HdHhHHd..dHHhHdH',
     'S.dTTdHHHHdTTd.S',
     'SShHdHhHHHHhHdSS',
-    '.YHhdHHSSSSSHhY.',
+    '.SHhdHHSSSSSHhS.',
     '..HHhSSEeSSEeHH.',
     '..dHHSSmSSSmSHh.',
     '..hHhSSSSSLSSHH.',
-    '...H..YTTyTTY..h',
-    '.....TTTTTTTT...',
+    '...H..WTWyWTW..h',
+    '.....TWWTWWWT...',
     '.....tTTWTTTt...',
-    '.....JJJJJJJ....',
-    '....JJj...jJJ...',
-    '...SS.......SS..',
-    '..WWPPPP.PPPPWW.',
+    '....KkKkKkKk....',
+    '....KkK...kKk...',
+    '...WW.......WW..',
+    '..WTPPPP.PPPPWT.',
     '....OGOG.OGOG...',
     '................',
     '................',
@@ -781,14 +1036,15 @@ const spriteRows: Record<Pose, string[]> = {
 };
 
 const spriteColors: Record<string, string> = {
-  H: '#f2b955', h: '#fff1a6', d: '#9a5434', S: '#e8a37a', E: '#2a1d3d', e: '#7fe3ef',
-  m: '#f47a9a', L: '#d9466e', T: '#ff5ea8', t: '#c43d82', y: '#ffe96b', W: '#fff4ea',
-  Y: '#ffd23e', J: '#3fb8d6', j: '#1f6f99', P: '#f6f1ff', O: '#3a2547', G: '#6ff2c4',
+  H: '#f5c762', h: '#fff4b5', d: '#9c5d38', S: '#f2b394', E: '#2a1d3d', e: '#7fe3ef',
+  m: '#f47a9a', L: '#d9466e', T: '#ff52a8', t: '#c92e7d', y: '#ffd0ec', W: '#fff9fc',
+  Y: '#ff96ce', K: '#ffb8df', k: '#ff52a8', P: '#ffeef8', O: '#592c54', G: '#7ceef5',
 };
 
 const rimColors: Record<string, string> = {
-  H: '#9a5434', h: '#c9893a', d: '#5e2e22', S: '#b86a55', T: '#a8306a', t: '#7a2350', J: '#1d5f86', j: '#123f63',
-  P: '#8f7aa8', O: '#1d1028', G: '#1f6f5a', W: '#c9b6c8', Y: '#b8862a', y: '#c9a43e', m: '#c4546e', L: '#9a2e4e',
+  H: '#9c5d38', h: '#c98e3a', d: '#5e2e22', S: '#bd7560', T: '#a82268', t: '#75184a',
+  K: '#b8508c', k: '#8f1f5c', P: '#c978ad', O: '#261229', G: '#2a8fa8', W: '#d4b8cc',
+  Y: '#b84282', y: '#c978ad', m: '#c4546e', L: '#9a2e4e',
 };
 
 function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, status: string) {
@@ -847,9 +1103,10 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
       if (up === '.' && ch !== 'E') fb(ctx, px, py, F, F, lightOf(color));
       if (ch === 'H') fb(ctx, px + ((row + col) % 2) * F, py + F, F, F, (row + col) % 3 ? '#d89a3e' : '#ffe08a');
       else if (ch === 'h') fb(ctx, px, py, F, F, '#fffbe0');
-      else if (ch === 'T' && (row + col) % 3 === 0) fb(ctx, px + F, py + F, F, F, '#ff8cc0');
-      else if (ch === 'J') { fb(ctx, px + ((col % 2) * F), py + F, F, F, '#2d8fb5'); if (row % 2 === 0 && col % 3 === 0) fb(ctx, px, py, F, F, '#9be4f2'); }
-      else if (ch === 'P') { fb(ctx, px, py + F, P, F, '#d9c6f0'); if (col % 2) fb(ctx, px + F, py, F, F, '#ff8cc0'); }
+      else if (ch === 'T' && (row + col) % 3 === 0) fb(ctx, px + F, py + F, F, F, '#ff94cc');
+      else if (ch === 'K') { fb(ctx, px + F, py + F, F, F, '#ff7ec4'); if ((row + col) % 2 === 0) fb(ctx, px, py, F, F, '#ffe6f4'); }
+      else if (ch === 'k') { fb(ctx, px, py + F, P, F, '#c92e7d'); }
+      else if (ch === 'P') { fb(ctx, px, py + F, P, F, '#ffb8df'); if (col % 2) fb(ctx, px + F, py, F, F, '#ff52a8'); }
       else if (ch === 'E') { fb(ctx, px, py, F, F, '#fffbf2'); }
       else if (ch === 'e') fb(ctx, px, py + F, P, F, '#3a9fc0');
       else if (ch === 'S' && lf === 'E') fb(ctx, px, py + F, F, F, '#f2a0a6');
@@ -928,6 +1185,7 @@ export function drawGameScene(ctx: CanvasRenderingContext2D, game: GameState, no
   const current = findPlatform(level, game.checkpoint);
   if (current) drawCheckpoint(ctx, game.checkpoint, terrainHeight(current, game.checkpoint), game.camera, pal, true);
   drawFinish(ctx, level, game.camera, pal);
+  drawGargoyles(ctx, game, now);
   drawCoins(ctx, game, pal, now);
   drawParticles(ctx, game);
   drawHero(ctx, game, now, status);

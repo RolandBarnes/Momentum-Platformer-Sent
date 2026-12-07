@@ -9,17 +9,17 @@ The user wants original handheld sprite art with a magical-girl/shoujo mood, dra
 
 **How to apply:** Preserve crisp pixel art and original characters, with the richer detail of the user's 32-bit direction. Do not revert to smooth vector scenery or the original muted courier style.
 
-The requested six stage settings, in order, are a city at night, a magical bedroom, a forest at dawn, a snowy winter stage inspired by Twinkle Snow (Sonic Advance 3) and Ice Paradise (Sonic Advance 2), a neon digital circuit, and a night palace (inspired by Night Palace in Sonic and the Secret Rings). The UI should be Sonic Battle–style 32-bit pixel art alongside 32-bit pixel backgrounds.
+The requested nine stage settings, in order, are a city at night, a magical bedroom, a forest at dawn, snowy Twinkle Frost, Sand Oasis inspired by Sand Oasis (Sonic and the Secret Rings) and Sandopolis Act 1 (Sonic and Knuckles), Levitated Ruin with gargoyle enemies (Sonic and the Secret Rings), an airship fortress inspired by Bowser's ship in Paper Mario: Sticker Star, a neon digital circuit, and a night palace inspired by Night Palace (Sonic and the Secret Rings). The UI should be Sonic Battle–style 32-bit pixel art alongside 32-bit pixel backgrounds.
 
-**Why:** The user specified these settings, replaced Stage 4 with a snowy level, and asked for a Sonic Battle–style 32-bit pixel UI.
+**Why:** The user specified these settings, added three stages after snowy Stage 4, and asked for a Sonic Battle–style 32-bit pixel UI.
 
 **How to apply:** Keep these identities, order, and Sonic Battle 32-bit pixel UI when refining art or gameplay. Refer to the conversation's named works as inspiration, not sources of copied assets or layouts.
 
-The main character should be an original gyaru wearing roller skates with Sailor Moon–style space buns (odango) and twin tails. The user's references are Kotobuki Ran and Super Gals for fashion, Sakura in Cardcaptor Sakura for skating, and Sailor Moon for space buns.
+The main character should be an original gyaru wearing roller skates with Sailor Moon–style blonde space buns (odango) and twin tails. Outfit direction: crop top, mini skirt, chunky belt, bracelets, and a jacket, with fashion inspiration from Mean Girls (2004) and Megan from But I'm a Cheerleader.
 
-**Why:** The user explicitly refined the heroine into a gyaru skater with space buns.
+**Why:** The user refined the heroine into a gyaru skater with space buns and specified this crop-top, mini-skirt, belt, bracelet, and jacket outfit.
 
-**How to apply:** Preserve gyaru streetwear, twin space buns with hair ties, and visible skates across poses. Treat the named characters as broad inspiration, not exact character designs.
+**How to apply:** Preserve gyaru streetwear, blonde twin space buns with hair ties, visible skates, a crop top, mini skirt, chunky belt, bracelets, and jacket across poses. Treat the named characters and films as broad inspiration, not exact character designs.
 
 “Rolling” means holding Down to crouch and carry momentum, with slope-driven physics reminiscent of Sonic Advance, not a spinball or repeated boost. Levels should have widely spaced vertical routes where upper routes are harder to reach and require uphill slope jumps, and spikes/springs appear only on flat land. Collectibles are Star Parcels (start with 3 lives, 1UP at 100, hitting a hazard drops 5 and loses all held parcels), stages include Sonic Advance 3–style grind rails with Sonic Rush–style button tricks, and Sonic Advance 2–style Boost Mode activates at a speed threshold that lowers as you hold more Star Parcels.
 

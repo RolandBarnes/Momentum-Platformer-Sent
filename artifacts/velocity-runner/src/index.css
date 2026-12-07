@@ -985,17 +985,31 @@ body {
 }
 .record-strip strong { color: #ffe047; font-weight: 700; }
 .record-divider { background: #3c4b7a; }
-.stage-map { list-style: none; padding: 0; margin: 16px 0 0; display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.stage-map { list-style: none; padding: 0; margin: 16px 0 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .stage-map li {
   border: 3px solid #141029;
   border-top-color: #4f649e;
-  padding: 9px 8px;
+  padding: 0;
   color: #b7c8f2;
   background: #151b3d;
   box-shadow: 3px 3px 0 #0b081a;
   font-family: 'Silkscreen', monospace;
   font-size: 10px;
 }
+.stage-select {
+  display: block;
+  width: 100%;
+  min-height: 58px;
+  padding: 8px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+.stage-select:hover, .stage-select:focus-visible { background: #27377a; }
+.stage-select:disabled { cursor: default; opacity: .82; }
 .stage-map b {
   display: block;
   margin-bottom: 4px;
@@ -1003,6 +1017,7 @@ body {
   font-family: 'Press Start 2P', monospace;
   font-size: 10px;
 }
+.stage-map span { display: block; line-height: 1.35; }
 .stage-map .stage-current {
   border-color: #ffe047;
   color: #ffffff;
@@ -1057,8 +1072,9 @@ body {
   .state-card { padding: 0 16px 16px; }
   .sb-ribbon { margin: 0 -16px 12px; }
   .state-title { font-size: 18px; }
-  .stage-map { grid-template-columns: repeat(3, 1fr); gap: 6px; }
-  .stage-map li { font-size: 9px; padding: 7px; }
+  .stage-map { grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  .stage-map li { font-size: 9px; }
+  .stage-select { min-height: 54px; padding: 7px; }
   .control-dock { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 10px 2px 0; touch-action: none; }
   .touch-cluster { display: flex; gap: 6px; }
   .touch-button { width: 48px; height: 44px; font-size: 13px; }

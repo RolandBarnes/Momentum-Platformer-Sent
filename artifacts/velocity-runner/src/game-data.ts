@@ -508,7 +508,7 @@ function buildEnemies(platforms: Platform[], theme: LevelTheme): EnemyDef[] {
   // Patrolling stone gargoyles swooping over Levitated Ruin platforms.
   for (let i = 1; i < platforms.length - 1; i += 1) {
     const p = platforms[i];
-    const midX = Math.round((p.start + p.end) / 2);
+    const midX = Math.round(p.start + (p.end - p.start) * 0.24);
     const groundY = terrainHeight(p, midX);
     enemies.push({
       id: id++,

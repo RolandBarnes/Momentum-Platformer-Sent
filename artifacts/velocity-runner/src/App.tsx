@@ -650,9 +650,9 @@ function App() {
     });
   }, []);
 
-  const startRun = useCallback(() => {
+  const startRun = useCallback((levelIndex = 0) => {
     stageEntry.current = { score: 0, elapsed: 0, lives: STARTING_LIVES, parcels: 0, lifeProgress: 0 };
-    const nextGame = createLevelGame(0, 0, 0, STARTING_LIVES, 0, 0);
+    const nextGame = createLevelGame(levelIndex, 0, 0, STARTING_LIVES, 0, 0);
     gameRef.current = nextGame;
     inputRef.current = { left: false, right: false, jump: false, roll: false, trick: false };
     syncHudFromGame(nextGame, 0);
@@ -844,6 +844,7 @@ function App() {
         let playerHeight = game.rolling ? ROLL_HEIGHT : PLAYER_HEIGHT;
         const playerWidth = game.rolling ? PLAYER_WIDTH + 8 : PLAYER_WIDTH;
         const previousX = game.x;
+        const previousY = game.y;
 
         if (activeRail) {
           // Sonic Advance 3–style rail grinding + Sonic Rush–style rail tricks.
@@ -1021,13 +1022,41 @@ function App() {
           .map(img => ({ ...img, life: img.life - .14 * dt }))
           .filter(img => img.life > 0);
 
-        // Hazard collision: Sonic-style 5 Star Parcel drop if holding parcels, otherwise lose 1 life.
-        if (game.invulnerable <= 0 && level.hazards.some((hazard) => {
+        // Gargoyles patrol Levitated Ruin and can be defeated by landing on them
+        // or hitting them while Boost Mode is active.
+        let enemyContact = false;
+        for (const enemy of game.enemies) {
+          if (enemy.defeated) continue;
+          const phase = now * enemy.speed + enemy.phase;
+          enemy.x = enemy.baseX + Math.sin(phase) * enemy.rangeX;
+          enemy.y = enemy.baseY + Math.sin(phase * 1.35) * enemy.ampY;
+          enemy.vx = Math.cos(phase) * enemy.rangeX * enemy.speed;
+          const horizontalHit = Math.abs(game.x - enemy.x) < playerWidth * 0.5 + 17;
+          const verticalHit = game.y < enemy.y + 17 && game.y + playerHeight > enemy.y - 20;
+          if (!horizontalHit || !verticalHit) continue;
+          const stomped = game.vy > 0 && previousY + playerHeight <= enemy.y + 9;
+          if (stomped || game.boostActive) {
+            enemy.defeated = true;
+            game.vy = stomped ? -level.jumpPower * 0.62 : game.vy;
+            game.onGround = false;
+            game.score += 500;
+            awardParcels(1, true);
+            game.callouts.push({ text: 'GARGOYLE DOWN!', x: enemy.x, y: enemy.y - 28, life: 1, color: '#5ef0d4' });
+            for (let i = 0; i < 10; i += 1) {
+              game.particles.push({ x: enemy.x + (i - 5) * 4, y: enemy.y, life: 1, color: i % 2 ? '#b78cff' : '#5ef0d4' });
+            }
+          } else {
+            enemyContact = true;
+          }
+        }
+
+        // Hazard/enemy collision: drop Star Parcels if carrying any, otherwise lose a life.
+        if (game.invulnerable <= 0 && (enemyContact || level.hazards.some((hazard) => {
           const platform = level.platforms.find(item => !item.route && hazard.x >= item.start && hazard.x < item.end);
           const ground = platform ? terrainHeight(platform, hazard.x) : 438;
           return Math.abs(game.x - hazard.x) < playerWidth * .75 &&
             game.y + playerHeight > ground - 22 && game.y < ground + 5;
-        })) {
+        }))) {
           game.boostActive = false;
           game.railId = null;
           game.trickCombo = 0;
@@ -1174,14 +1203,14 @@ function App() {
   const bestTimeLabel = record.bestTime === null ? '—' : formatTime(record.bestTime);
   const currentLevel = LEVELS[gameRef.current.levelIndex];
   const stateCopy = status === 'ready'
-    ? 'Skate 6 stages with grind rails, rail tricks, and speed Boost Mode. Collect Star Parcels to lower your Boost threshold and earn a 1UP at 100!'
+    ? 'Skate 9 stages with grind rails, rail tricks, and speed Boost Mode. Collect Star Parcels to lower your Boost threshold and earn a 1UP at 100!'
     : status === 'paused'
       ? 'HOLD IT! YOUR RUN IS PAUSED RIGHT WHERE YOU LEFT OFF.'
       : status === 'gameover'
         ? 'OUT OF LIVES! HIT RETRY TO JUMP BACK IN WITH 3 FRESH LIVES.'
         : status === 'stage-clear'
           ? `STAGE CLEAR! NEXT STOP: ${LEVELS[Math.min(currentLevel.number, LEVELS.length - 1)].title.toUpperCase()}. YOUR LIVES AND STAR PARCELS CARRY OVER.`
-          : 'ALL SIX DELIVERIES COMPLETE! CITY, BEDROOM, FOREST, TWINKLE FROST, CIRCUIT, AND NIGHT PALACE CLEARED!';
+          : 'ALL NINE DELIVERIES COMPLETE! CITY, BEDROOM, FOREST, TWINKLE FROST, SAND OASIS, LEVITATED RUIN, AIRSHIP FORTRESS, PRISM CIRCUIT, AND NIGHT PALACE CLEARED!';
 
   return (
     <main className="runner-shell" data-testid="game-screen">
@@ -1191,7 +1220,7 @@ function App() {
             <div className="brand-mark" aria-hidden="true">★</div>
             <div>
               <div className="brand-name">STARLETTER EXPRESS</div>
-              <div className="brand-kicker" data-testid="status-level">ACT {currentLevel.number}/6 · {currentLevel.title.toUpperCase()}</div>
+              <div className="brand-kicker" data-testid="status-level">ACT {currentLevel.number}/{LEVELS.length} · {currentLevel.title.toUpperCase()}</div>
             </div>
           </div>
           <div className="top-note"><span className="live-dot" /> 32-BIT SKYWAY BATTLE EDITION</div>
@@ -1267,7 +1296,7 @@ function App() {
                       <span>BEST <strong>{bestTimeLabel}</strong></span>
                     </div>
                     <div style={{ height: 16 }} />
-                    <button type="button" className="primary-action" data-testid={status === 'won' ? 'button-retry' : 'button-next-stage'} onClick={status === 'won' ? startRun : advanceStage}>
+                    <button type="button" className="primary-action" data-testid={status === 'won' ? 'button-retry' : 'button-next-stage'} onClick={status === 'won' ? () => startRun() : advanceStage}>
                       <span>{status === 'won' ? 'PLAY AGAIN' : `NEXT: ACT ${currentLevel.number + 1}`}</span><span className="action-arrow" aria-hidden="true">▶</span>
                     </button>
                   </>
@@ -1278,7 +1307,7 @@ function App() {
                     <div className="record-strip">
                       <span>SCORE <strong>{hud.score}</strong></span>
                       <span className="record-divider" />
-                      <span>ACT <strong>{currentLevel.number}/6</strong></span>
+                      <span>ACT <strong>{currentLevel.number}/{LEVELS.length}</strong></span>
                     </div>
                     <div style={{ height: 16 }} />
                     <button type="button" className="primary-action" data-testid="button-gameover-retry" onClick={retryStage}>
@@ -1301,7 +1330,7 @@ function App() {
                       type="button"
                       className="primary-action"
                       data-testid={status === 'ready' ? 'button-start' : 'button-resume'}
-                      onClick={status === 'ready' ? startRun : togglePause}
+                      onClick={status === 'ready' ? () => startRun() : togglePause}
                     >
                       <span>{status === 'ready' ? 'START RUN' : 'RESUME'}</span>
                       <span className="action-arrow" aria-hidden="true">▶</span>
@@ -1324,10 +1353,18 @@ function App() {
             </div>
           )}
         </section>
-        <ol className="stage-map" aria-label="Six delivery stages">
+        <ol className="stage-map" aria-label="Nine delivery stages">
           {LEVELS.map((level, index) => (
             <li key={level.number} className={index === gameRef.current.levelIndex ? 'stage-current' : index < gameRef.current.levelIndex || status === 'won' ? 'stage-complete' : ''} data-testid={`stage-${level.number}`}>
-              <b>ACT {String(level.number).padStart(2, '0')}</b><span>{level.title}</span>
+              <button
+                type="button"
+                className="stage-select"
+                onClick={() => startRun(index)}
+                disabled={status !== 'ready' && status !== 'won'}
+                aria-label={`Start at Act ${level.number}: ${level.title}`}
+              >
+                <b>ACT {String(level.number).padStart(2, '0')}</b><span>{level.title}</span>
+              </button>
             </li>
           ))}
         </ol>

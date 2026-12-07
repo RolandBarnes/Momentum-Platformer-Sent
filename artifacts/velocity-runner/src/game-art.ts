@@ -931,47 +931,45 @@ const HEAD = [
   'h..HhH.SSSSS.HhH',
   'd..hH........Hh.',
 ];
-// Main character outfit inspired by Mean Girls (2004) & Megan from But I'm a Cheerleader:
-// hot-pink/pastel-pink varsity cheer sweater vest over crisp white collar,
-// pleated pink plaid/cheer mini skirt, striped white cheer socks, and pink/white skates,
-// keeping her Sailor Moon–style blonde twin space buns & twin tails.
+// Original gyaru skater outfit: cropped pink top, pleated mini skirt, chunky belt,
+// wrist bracelets, and an open jacket, with blonde twin space buns and twin tails.
 const spriteRows: Record<Pose, string[]> = {
   stand: [
     ...HEAD,
-    '.Hh.WTWyWTW.Hh..',
-    '.H.STWWTWWTS.h..',
-    '...STTTWTTTS....',
-    '...S.tTTWt.S....',
-    '....KkKkKkK.....',
-    '...KkKkWkKkK....',
+    '..JJ.TTTT.JJ....',
+    '..J..TWWT..J....',
+    '..AJ.TTTT.JA....',
+    '...S.tTTt.S.....',
+    '...BbBBBBBB.....',
+    '...KkKkKkKk.....',
     '....WW...WW.....',
-    '....WT...WT.....',
+    '....WAW..WAW....',
     '...PPPP.PPPP....',
     '...OGOG.OGOG....',
   ],
   runA: [
     ...HEAD,
-    'hHh.WTWyWTW.Hh..',
-    'H..STWWTWWWWTS..',
-    'SS..TTTWTTT..SS.',
-    '....tTTWt....S..',
-    '....KkKkKkK.....',
+    'hHh.JTTTT.JJh...',
+    'J..STWWTWWT..J..',
+    'SA..JTTTTJ..AS..',
+    '....StTTt...S...',
+    '...BbBBBBBB.....',
     '...KkKk..kKk....',
     '..WW......WW....',
-    '.WT........WT...',
+    '.WAW......WAW...',
     'PPPP.......PPPP.',
     'OGOG.......OGOG.',
   ],
   runB: [
     ...HEAD,
-    '.Hh.WTWyWTW.Hh..',
-    '..STWWTWWWTS....',
-    '..S.TTTWTTTS....',
-    '..S.tTTWt..SS...',
-    '....KkKkKkK.....',
-    '....KkK.kKk.....',
+    '.Hh.JTTTJ.JHh...',
+    '..JTWWTWWTJ.....',
+    '..AJ.TTTT.JA....',
+    '..S.tTTt..SS....',
+    '...BbBBBBBB.....',
+    '...KkKk.kKk.....',
     '.....WW.WW......',
-    '....WT...WT.....',
+    '....WAW.WAW.....',
     '..PPPP...PPPP...',
     '..OGOG...OGOG...',
   ],
@@ -985,14 +983,14 @@ const spriteRows: Record<Pose, string[]> = {
     'Hh.HHSSmSSSmSHh.',
     'H..dHhSSSSSLSSHH',
     'h..HhH.SSSSS.HhH',
-    '...Hh.WTWyWTW.Hh',
-    '...H..TWWTWWT..h',
-    '......TTTWTTT...',
-    '......tTTWTt....',
-    '.....KkKkKkKk...',
-    '....KkK...kKk...',
+    '...Hh.JTTTJ.JHh.',
+    '...H..JTTTJJ..h.',
+    '......TWWTWT....',
+    '......StTTt.....',
+    '.....BbBBBBBB...',
+    '.....KkKkKkK....',
     '....WW.....WW...',
-    '...WTPPPP..PPPPW',
+    '...WAWPPPP.PPPW.',
     '.....OGOG..OGOG.',
     '................',
     '................',
@@ -1004,10 +1002,10 @@ const spriteRows: Record<Pose, string[]> = {
     'hHHHdhHSSSSSHHd.',
     'Hh.HHHSEeSEeSH..',
     'H..HhHHSSmSLmSS.',
-    '....WTWWyWTWTSS.',
-    '...KkKktTTWTS...',
-    '..WWKkKkKkKWW...',
-    '.PPPPWT...WPPPP.',
+    '....JJTTTTJJSS..',
+    '...AJTWWTJAAS...',
+    '..WWBbBBBBBBWW..',
+    '.PPPPKk...kPPPP.',
     '.OGOG.......OGOG',
     '................',
   ],
@@ -1020,13 +1018,14 @@ const spriteRows: Record<Pose, string[]> = {
     '..HHhSSEeSSEeHH.',
     '..dHHSSmSSSmSHh.',
     '..hHhSSSSSLSSHH.',
-    '...H..WTWyWTW..h',
-    '.....TWWTWWWT...',
-    '.....tTTWTTTt...',
-    '....KkKkKkKk....',
-    '....KkK...kKk...',
-    '...WW.......WW..',
-    '..WTPPPP.PPPPWT.',
+    '...H..JTTTTJ..h.',
+    '.....JTTWWTJ....',
+    '.....AJTTTJA....',
+    '....S.tTTt.S....',
+    '....BbBBBBBB....',
+    '...KkKkKkKk.....',
+    '...WAW.......WAW',
+    '..PPPP....PPPP..',
     '....OGOG.OGOG...',
     '................',
     '................',
@@ -1037,14 +1036,16 @@ const spriteRows: Record<Pose, string[]> = {
 
 const spriteColors: Record<string, string> = {
   H: '#f5c762', h: '#fff4b5', d: '#9c5d38', S: '#f2b394', E: '#2a1d3d', e: '#7fe3ef',
-  m: '#f47a9a', L: '#d9466e', T: '#ff52a8', t: '#c92e7d', y: '#ffd0ec', W: '#fff9fc',
-  Y: '#ff96ce', K: '#ffb8df', k: '#ff52a8', P: '#ffeef8', O: '#592c54', G: '#7ceef5',
+  m: '#f47a9a', L: '#d9466e', T: '#ff52a8', t: '#c92e7d', W: '#fff9fc',
+  J: '#ad82dc', A: '#ffc6e7', B: '#46334c', b: '#ffe15c',
+  K: '#ffb8df', k: '#ff52a8', P: '#ffeef8', O: '#592c54', G: '#7ceef5',
 };
 
 const rimColors: Record<string, string> = {
   H: '#9c5d38', h: '#c98e3a', d: '#5e2e22', S: '#bd7560', T: '#a82268', t: '#75184a',
+  J: '#624b8a', A: '#bd6999', B: '#211b2e', b: '#b98628',
   K: '#b8508c', k: '#8f1f5c', P: '#c978ad', O: '#261229', G: '#2a8fa8', W: '#d4b8cc',
-  Y: '#b84282', y: '#c978ad', m: '#c4546e', L: '#9a2e4e',
+  m: '#c4546e', L: '#9a2e4e',
 };
 
 function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, status: string) {
@@ -1104,6 +1105,10 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
       if (ch === 'H') fb(ctx, px + ((row + col) % 2) * F, py + F, F, F, (row + col) % 3 ? '#d89a3e' : '#ffe08a');
       else if (ch === 'h') fb(ctx, px, py, F, F, '#fffbe0');
       else if (ch === 'T' && (row + col) % 3 === 0) fb(ctx, px + F, py + F, F, F, '#ff94cc');
+      else if (ch === 'J') { fb(ctx, px + F, py + F, F, F, '#8f6ac4'); if (row % 2 === 0) fb(ctx, px, py, F, F, '#dbc1ff'); }
+      else if (ch === 'A') { fb(ctx, px, py, P, F, '#fff4fc'); fb(ctx, px + F, py + F, F, F, '#ff52a8'); }
+      else if (ch === 'B') { fb(ctx, px, py + F, P, F, '#241b31'); }
+      else if (ch === 'b') { fb(ctx, px, py, P, P, '#fff1a1'); }
       else if (ch === 'K') { fb(ctx, px + F, py + F, F, F, '#ff7ec4'); if ((row + col) % 2 === 0) fb(ctx, px, py, F, F, '#ffe6f4'); }
       else if (ch === 'k') { fb(ctx, px, py + F, P, F, '#c92e7d'); }
       else if (ch === 'P') { fb(ctx, px, py + F, P, F, '#ffb8df'); if (col % 2) fb(ctx, px + F, py, F, F, '#ff52a8'); }

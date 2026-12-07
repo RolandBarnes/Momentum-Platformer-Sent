@@ -54,6 +54,15 @@ console.log('PASS held crouch, release, slope momentum, and no overhead snapping
 // Verify Stage 4 is snowy Twinkle Frost.
 assert.equal(d.LEVELS[3].theme, 'snow-twinkle');
 assert.equal(d.LEVELS[3].hazardKind, 'icicle');
+assert.deepEqual(d.LEVELS.map(level => level.title), [
+  'Neon Afterglow', 'Ribbon Bedroom', 'Firstlight Forest', 'Twinkle Frost',
+  'Sand Oasis', 'Levitated Ruin', 'Airship Fortress', 'Prism Circuit', 'Night Palace',
+]);
+assert.equal(d.LEVELS[4].theme, 'desert-oasis');
+assert.equal(d.LEVELS[5].theme, 'levitated-ruin');
+assert.equal(d.LEVELS[6].theme, 'airship-fortress');
+assert.ok(d.LEVELS[5].enemies.length >= 5, 'Levitated Ruin must have multiple gargoyles.');
+assert.equal(d.LEVELS.slice(0, 4).some(level => level.enemies.length > 0), false);
 
 // Verify 3 starting lives, 100 Star Parcels = 1UP, and 5-parcel drop on hazard hit.
 game = d.createGame(0);
@@ -120,7 +129,36 @@ assert.ok(game.trickTimer > 0 && game.vx > preTrickSpeed && game.parcels >= preT
   'Rail trick must animate, boost speed, and award Star Parcels.');
 console.log('PASS snowy stage 4, 3 lives, 100-parcel 1UP, 5-parcel drop, rails + tricks, and parcel-scaled Boost Mode');
 
-for (let stage = 0; stage < 6; stage++) {
+// Gargoyle enemies can be stomped or boost-defeated, and hurt the player on a side collision.
+const ruin = d.LEVELS[5];
+game = d.createGame(5);
+let gargoyle = game.enemies[0];
+let enemyPhase = 16.67 * gargoyle.speed + gargoyle.phase;
+let enemyX = gargoyle.baseX + Math.sin(enemyPhase) * gargoyle.rangeX;
+let enemyY = gargoyle.baseY + Math.sin(enemyPhase * 1.35) * gargoyle.ampY;
+game.x = enemyX;
+game.y = enemyY - d.PLAYER_HEIGHT - 3;
+game.vy = 4;
+game.onGround = false;
+tick(game, 1, {}, d.LEVELS);
+assert.equal(game.enemies[0].defeated, true, 'Landing on a gargoyle must defeat it.');
+assert.ok(game.score >= 500, 'Defeating a gargoyle must award score.');
+
+game = d.createGame(5);
+gargoyle = game.enemies[0];
+enemyPhase = 16.67 * gargoyle.speed + gargoyle.phase;
+enemyX = gargoyle.baseX + Math.sin(enemyPhase) * gargoyle.rangeX;
+enemyY = gargoyle.baseY + Math.sin(enemyPhase * 1.35) * gargoyle.ampY;
+game.x = enemyX;
+game.y = enemyY - 5;
+game.onGround = false;
+game.lives = 2;
+tick(game, 1, {}, d.LEVELS);
+assert.equal(game.enemies[0].defeated, false);
+assert.equal(game.lives, 1, 'Side contact with a gargoyle must cause damage.');
+console.log('PASS Levitated Ruin gargoyles patrol, can be stomped, and damage on contact');
+
+for (let stage = 0; stage < d.LEVELS.length; stage++) {
   const fullLevel = d.LEVELS[stage];
   for (const hazard of fullLevel.hazards) {
     const platform = fullLevel.platforms.find(p => !p.route && hazard.x >= p.start && hazard.x <= p.end);
@@ -196,7 +234,7 @@ for (let stage = 0; stage < 6; stage++) {
   console.log(`PASS stage ${stage + 1}: flat-land hazards/springs, slope-jump high route, deep low route`);
 }
 
-for (let stage = 0; stage < 6; stage++) {
+for (let stage = 0; stage < d.LEVELS.length; stage++) {
   let passed = false;
   strategies: for (const edgeAt of [10, 30, 60, 90]) for (const hazardAt of [30, 70, 110, 160]) {
     game = d.createGame(stage);
@@ -235,7 +273,7 @@ const context = new Proxy({}, {
   },
   set(target, property, value) { target[property] = value; return true; },
 });
-for (let stage = 0; stage < 6; stage++) {
+for (let stage = 0; stage < d.LEVELS.length; stage++) {
   for (const progress of [0, .5, 1]) {
     for (const pose of [
       { vx: 0, onGround: true, rolling: false },
@@ -252,4 +290,4 @@ for (let stage = 0; stage < 6; stage++) {
   }
 }
 assert.ok(drawingCalls > 1000, 'Renderer should actually draw the scene.');
-console.log('PASS all six art themes and skating/crouching/jumping poses at three camera positions');
+console.log('PASS all nine art themes and skating/crouching/jumping poses at three camera positions');

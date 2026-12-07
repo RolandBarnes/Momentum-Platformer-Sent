@@ -14,3 +14,15 @@ The requested six stage settings, in order, are a city at night, a magical bedro
 **Why:** The user specified these settings and wants difficulty to increase through all six stages.
 
 **How to apply:** Keep these identities and order when refining art or gameplay. Refer to the conversation's named works as inspiration, not sources of copied assets or layouts.
+
+The main character should be an original gyaru wearing roller skates. The user's references are Kotobuki Ran and Super Gals for fashion, and Sakura in Cardcaptor Sakura for skating.
+
+**Why:** The user explicitly refined the heroine from a courier into a gyaru skater.
+
+**How to apply:** Preserve gyaru streetwear and visible skates across poses. Treat the named characters as broad inspiration, not exact character designs.
+
+“Rolling” means holding Down to crouch and carry momentum, with slope-driven physics reminiscent of Sonic Advance, not a spinball or repeated boost. Levels should have multiple paths.
+
+**Why:** The user explicitly clarified the intended movement mechanic and level structure.
+
+**How to apply:** Keep held crouching, momentum-based speed, and accessible branching routes when changing gameplay. Do not reintroduce a timed boost under the rolling control.

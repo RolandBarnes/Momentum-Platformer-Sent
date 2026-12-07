@@ -14,7 +14,8 @@ export type HazardKind =
   | "laser"
   | "shadow";
 
-export type Platform = { start: number; end: number; top: number; profile?: { x: number; y: number }[] };
+export type Route = "main" | "upper" | "lower";
+export type Platform = { start: number; end: number; top: number; profile?: { x: number; y: number }[]; route?: Route };
 
 // Shared by collision, scenery, and objects so the visible track is always solid.
 export function terrainHeight(platform: Platform, x: number): number {
@@ -37,6 +38,16 @@ export function terrainSlope(platform: Platform, x: number): number {
   const left = Math.max(platform.start, x - 2);
   const right = Math.min(platform.end, x + 2);
   return right > left ? (terrainHeight(platform, right) - terrainHeight(platform, left)) / (right - left) : 0;
+}
+
+export function supportingPlatform(level: LevelDefinition, x: number, feet: number): Platform | undefined {
+  const closest = level.platforms
+    .filter(platform => x >= platform.start && x <= platform.end)
+    .reduce<Platform | undefined>((closest, platform) =>
+      !closest || Math.abs(terrainHeight(platform, x) - feet) < Math.abs(terrainHeight(closest, x) - feet)
+        ? platform : closest, undefined);
+  // An overlapping route is not support unless it actually touches the skates.
+  return closest && Math.abs(terrainHeight(closest, x) - feet) <= 8 ? closest : undefined;
 }
 export type Coin = { x: number; y: number; taken: boolean };
 export type Hazard = { x: number; kind: HazardKind };
@@ -64,18 +75,19 @@ export type LevelDefinition = {
 
 export type GameState = {
   levelIndex: number;
+  route: Route;
   x: number;
   y: number;
   vx: number;
   vy: number;
   onGround: boolean;
   rolling: boolean;
-  rollCooldown: number;
   jumpQueued: boolean;
   elapsed: number;
   score: number;
   coins: Coin[];
   camera: number;
+  cameraY: number;
   checkpoint: number;
   invulnerable: number;
   particles: Particle[];
@@ -227,6 +239,43 @@ function buildCoins(platforms: Platform[], difficulty: number): [number, number]
   });
 }
 
+function buildBranchRoutes(main: Platform[], difficulty: number): Platform[] {
+  const branches: Platform[] = [];
+  // Two route-choice sections per stage. The upper route crosses pits; the
+  // low road catches a missed jump and reconnects via a jump through the main track.
+  for (const index of [0, 3]) {
+    const entry = main[index];
+    const exit = main[Math.min(index + 2, main.length - 1)];
+    if (!entry || entry === exit) continue;
+    const start = entry.start + (entry.end - entry.start) * .52;
+    const end = exit.start + (exit.end - exit.start) * .45;
+    const middle = (start + end) / 2;
+    const upperY = Math.min(entry.top, exit.top) - 112;
+    const gap = 46 + difficulty * 10;
+    for (const [a, b, sign] of [[start, middle - gap / 2, 1], [middle + gap / 2, end, -1]]) {
+      const length = b - a;
+      branches.push({
+        start: a, end: b, top: upperY, route: "upper",
+        profile: [
+          { x: a, y: upperY },
+          { x: a + length * .24, y: upperY - 15 * sign },
+          { x: a + length * .66, y: upperY + 21 * sign },
+          { x: b, y: upperY },
+        ],
+      });
+    }
+    branches.push({
+      start: entry.end - 85, end: exit.start + 150, top: 624, route: "lower",
+      profile: [
+        { x: entry.end - 85, y: entry.top + 130 },
+        { x: middle, y: 640 },
+        { x: exit.start + 150, y: exit.top + 70 },
+      ],
+    });
+  }
+  return branches;
+}
+
 function buildHazards(
   platforms: Platform[],
   density: number,
@@ -243,6 +292,7 @@ function buildHazards(
 
 function buildLevel(seed: LevelSeed, number: number): LevelDefinition {
   const platforms = buildPlatforms(seed);
+  const branches = buildBranchRoutes(platforms, seed.difficulty);
   const finishX = platforms[platforms.length - 1].end - 110;
   const checkpoints = platforms
     .filter((_, index) => index > 1 && index < platforms.length - 2 && index % 3 === 0)
@@ -263,8 +313,17 @@ function buildLevel(seed: LevelSeed, number: number): LevelDefinition {
     jumpPower: seed.jumpPower,
     gravity: seed.gravity,
     hazardKind: seed.hazardKind,
-    platforms,
-    coins: buildCoins(platforms, seed.difficulty),
+    platforms: [...platforms, ...branches],
+    coins: [
+      ...buildCoins(platforms, seed.difficulty),
+      ...branches.flatMap(platform => {
+        const count = Math.floor((platform.end - platform.start - 80) / 78);
+        return Array.from({ length: count }, (_, i) => {
+          const x = platform.start + 42 + i * 78;
+          return [x, terrainHeight(platform, x) - 30] as [number, number];
+        });
+      }),
+    ],
     hazards: buildHazards(platforms, seed.hazardDensity, seed.hazardKind),
     springPads,
     ramps,
@@ -283,18 +342,19 @@ export function createGame(levelIndex = 0, score = 0, elapsed = 0): GameState {
   const spawnX = level.platforms[0].start + 92;
   return {
     levelIndex,
+    route: "main",
     x: spawnX,
     y: terrainHeight(level.platforms[0], spawnX) - PLAYER_HEIGHT,
     vx: 0,
     vy: 0,
     onGround: true,
     rolling: false,
-    rollCooldown: 0,
     jumpQueued: false,
     elapsed,
     score,
     coins: level.coins.map(([x, y]) => ({ x, y, taken: false })),
     camera: 0,
+    cameraY: 0,
     checkpoint: spawnX,
     invulnerable: 0,
     particles: [],

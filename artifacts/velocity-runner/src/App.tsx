@@ -7,6 +7,7 @@ import {
   ROLL_HEIGHT,
   terrainHeight,
   terrainSlope,
+  supportingPlatform,
   type GameState,
   type Platform,
 } from './game-data';
@@ -686,7 +687,7 @@ function App() {
       ArrowLeft: 'left', a: 'left', A: 'left',
       ArrowRight: 'right', d: 'right', D: 'right',
       ArrowUp: 'jump', w: 'jump', W: 'jump', ' ': 'jump',
-      Shift: 'roll', x: 'roll', X: 'roll',
+      ArrowDown: 'roll', s: 'roll', S: 'roll', Shift: 'roll', x: 'roll', X: 'roll',
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Enter' && statusRef.current === 'stage-clear') {
@@ -747,45 +748,45 @@ function App() {
         const dt = game.lastFrame === 0 ? 1 : Math.min(2.5, (now - game.lastFrame) / 16.67);
         game.lastFrame = now;
         game.elapsed += dt / 60;
-        game.rollCooldown = Math.max(0, game.rollCooldown - dt);
         game.invulnerable = Math.max(0, game.invulnerable - dt);
         const inputs = inputRef.current;
         const wasHeight = game.rolling ? ROLL_HEIGHT : PLAYER_HEIGHT;
+        // Down is a held low skating stance, not a periodically recharged boost.
+        game.rolling = inputs.roll && game.onGround;
+        const newHeight = game.rolling ? ROLL_HEIGHT : PLAYER_HEIGHT;
+        if (wasHeight !== newHeight) game.y += wasHeight - newHeight;
         const previousX = game.x;
         const groundPlatform = game.onGround
-          ? level.platforms.find(platform => game.x >= platform.start && game.x <= platform.end)
+          ? supportingPlatform(level, game.x, game.y + newHeight)
           : undefined;
         const slope = groundPlatform ? terrainSlope(groundPlatform, game.x) : 0;
         const direction = Number(inputs.right) - Number(inputs.left);
         const acceleration = game.onGround ? level.acceleration : level.acceleration * .62;
-        if (direction !== 0) {
-          game.vx += direction * acceleration * dt;
+        if (game.rolling && groundPlatform) {
+          game.vx *= Math.pow(.994, dt);
+          if (game.vx * direction < 0) {
+            game.vx = Math.sign(game.vx) * Math.max(0, Math.abs(game.vx) - .16 * dt);
+          }
+        } else if (direction !== 0) {
+          if (Math.abs(game.vx) < level.speedLimit || Math.sign(game.vx) !== direction) {
+            game.vx += direction * acceleration * dt;
+          }
           if (Math.sign(game.vx) !== direction && Math.abs(game.vx) > .5) game.vx += direction * acceleration * dt * .65;
         } else if (game.onGround) {
-          game.vx *= Math.pow(game.rolling ? .987 : .92, dt);
+          game.vx *= Math.pow(.96, dt);
         } else {
           game.vx *= Math.pow(.995, dt);
         }
         if (groundPlatform) game.vx += slope * (game.rolling ? .95 : .52) * dt;
-        const topSpeed = level.speedLimit + (game.rolling ? 4 : 2);
-        game.vx = Math.max(-3.2, Math.min(topSpeed, game.vx));
-        if (inputs.roll && game.rollCooldown <= 0 && Math.abs(game.vx) > 1.4) {
-          game.rolling = true;
-          game.rollCooldown = 10;
-          game.vx = Math.min(level.speedLimit + 2.6, Math.max(6.7, game.vx + (direction >= 0 ? 3.4 : -2.2)));
-          for (let i = 0; i < 7; i += 1) {
-            game.particles.push({ x: game.x - 10, y: game.y + 24 + i * 2, life: .8, color: i % 2 ? '#fff0a5' : '#ffd9ed' });
-          }
-        }
-        if (game.rolling && Math.abs(game.vx) < 3.2) game.rolling = false;
-        const newHeight = game.rolling ? ROLL_HEIGHT : PLAYER_HEIGHT;
-        if (wasHeight !== newHeight) game.y += wasHeight - newHeight;
+        const topSpeed = level.speedLimit + 6;
+        game.vx = Math.max(-topSpeed, Math.min(topSpeed, game.vx));
+        if (Math.abs(game.vx) < .02) game.vx = 0;
 
         let playerHeight = game.rolling ? ROLL_HEIGHT : PLAYER_HEIGHT;
         const playerWidth = game.rolling ? PLAYER_WIDTH + 8 : PLAYER_WIDTH;
         const previousBottom = game.y + playerHeight;
         if (game.jumpQueued && game.onGround) {
-          game.vy = -(level.jumpPower + (inputs.roll ? 1 : 0)) + Math.min(3, slope * game.vx * .65);
+          game.vy = -level.jumpPower + Math.min(3, slope * game.vx * .65);
           game.onGround = false;
           if (game.rolling) {
             game.y -= PLAYER_HEIGHT - ROLL_HEIGHT;
@@ -813,12 +814,14 @@ function App() {
             game.y = surface - playerHeight;
             game.vy = 0;
             game.onGround = true;
+            game.route = platform.route ?? 'main';
           }
         }
         for (const springX of level.springPads) {
-          if (Math.abs(game.x - springX) < 27 && game.onGround && game.vx > .5) {
+          const springPlatform = level.platforms.find(platform => !platform.route && springX >= platform.start && springX <= platform.end);
+          const springY = springPlatform ? terrainHeight(springPlatform, springX) : -1000;
+          if (Math.abs(game.x - springX) < 27 && Math.abs(game.y + playerHeight - springY) < 18 && game.onGround && Math.abs(game.vx) > .5) {
             game.vy = -(level.jumpPower + 3);
-            game.vx = Math.min(10.5, game.vx + 1);
             game.onGround = false;
           }
         }
@@ -834,7 +837,9 @@ function App() {
           game.vy = -7.5;
           game.invulnerable = 75;
           game.onGround = false;
+          if (game.rolling) game.y -= PLAYER_HEIGHT - ROLL_HEIGHT;
           game.rolling = false;
+          game.route = 'main';
           for (let i = 0; i < 9; i += 1) game.particles.push({ x: game.x, y: game.y + 18, life: .9, color: '#ec659d' });
         }
 
@@ -852,11 +857,12 @@ function App() {
           .map((particle) => ({ ...particle, x: particle.x - (particle.x > game.x ? 1 : -1) * .2, y: particle.y - 1.1, life: particle.life - .025 * dt }))
           .filter((particle) => particle.life > 0);
         game.camera = Math.max(0, Math.min(level.finishX - WIDTH + 260, game.x - 250));
-        if (game.y > HEIGHT + 90) {
+        if (game.y > HEIGHT + 250) {
           game.x = game.checkpoint;
           const respawnPlatform = level.platforms.find(platform => game.checkpoint >= platform.start && game.checkpoint < platform.end);
           game.y = (respawnPlatform ? terrainHeight(respawnPlatform, game.checkpoint) : 438) - PLAYER_HEIGHT - 3;
           game.rolling = false;
+          game.route = 'main';
           game.vx = 2.2;
           game.vy = 0;
           game.invulnerable = 65;
@@ -880,6 +886,7 @@ function App() {
         const level = LEVELS[game.levelIndex];
         game.camera = Math.max(0, Math.min(level.finishX - WIDTH + 260, game.x - 250));
       }
+      game.cameraY += (Math.max(0, Math.min(210, game.y - 420)) - game.cameraY) * .14;
       drawGameScene(context, game, now, statusRef.current);
       frameId = window.requestAnimationFrame(render);
     };
@@ -899,11 +906,11 @@ function App() {
   const bestTimeLabel = record.bestTime === null ? '—' : formatTime(record.bestTime);
   const currentLevel = LEVELS[gameRef.current.levelIndex];
   const stateCopy = status === 'ready'
-    ? 'Six magical deliveries. Race from moonlit rooftops to the Night Palace. Each stage brings wider gaps and trickier hazards.'
+    ? 'Skate six magical stages with high roads, low roads, and rolling hills. Jump to the gold upper paths or drop toward the mint lower routes. Hold Down to tuck and carry your speed.'
     : status === 'paused'
       ? 'The wind can wait. Your run is held exactly where you left it.'
       : status === 'stage-clear'
-        ? `Letter delivered! Next stop: ${LEVELS[Math.min(currentLevel.number, LEVELS.length - 1)].title}. Your time and sparks carry forward. Roll for extra speed on the longer jumps!`
+        ? `Letter delivered! Next stop: ${LEVELS[Math.min(currentLevel.number, LEVELS.length - 1)].title}. Your time and sparks carry forward. Tuck downhill to build speed, then jump for the high road.`
         : 'All six letters delivered! You crossed the city, dream room, forest, dunes, circuit, and moonlit palace.';
 
   return (
@@ -925,7 +932,7 @@ function App() {
             ref={canvasRef}
             className="game-canvas"
             data-testid="game-canvas"
-            aria-label="Side-scrolling platform game. Use arrows or A and D to move, Space or Up to jump, and Shift or X to roll."
+            aria-label="Side-scrolling skating game. Use Left and Right or A and D to skate, Space or Up to jump, and hold Down or S to crouch and conserve momentum."
           />
           <div className="game-vignette" />
           <div className="hud" data-testid="game-hud">
@@ -939,7 +946,7 @@ function App() {
                 <span className="hud-value">{String(hud.score).padStart(4, '0')} <small>× {hud.coins}</small></span>
               </div>
               <div className="hud-chip hud-speed" data-testid="status-speed">
-                <span className="hud-label">Pace</span>
+                <span className="hud-label">{gameRef.current.route.toUpperCase()} ROUTE</span>
                 <span className="hud-value">{hud.speed}<small> km/h</small></span>
               </div>
             </div>
@@ -991,7 +998,7 @@ function App() {
                         <span className="keycap">← / A</span>
                         <span className="keycap">D / →</span>
                         <span className="keycap">SPACE · JUMP</span>
-                        <span className="keycap">SHIFT · ROLL</span>
+                        <span className="keycap">↓ / S · CROUCH</span>
                       </div>
                     )}
                     <button
@@ -1058,12 +1065,12 @@ function App() {
               type="button"
               className="touch-button wide"
               data-testid="touch-roll"
-              aria-label="Roll and boost"
+              aria-label="Hold Down to crouch and conserve momentum"
               onPointerDown={setTouch('roll', true)}
               onPointerUp={setTouch('roll', false)}
               onPointerCancel={setTouch('roll', false)}
               onLostPointerCapture={() => setInput('roll', false)}
-            >ROLL</button>
+            >↓ TUCK</button>
             <button
               type="button"
               className="touch-button wide"
@@ -1079,7 +1086,7 @@ function App() {
 
         <footer className="below-game">
           <div className="below-left"><span className="route-mark">↗</span><span>FAST LINE HOME, HEART IN THE SKY.</span></div>
-          <div className="below-right">ESC TO PAUSE <span aria-hidden="true">·</span> COLLECT SPARKS, FIND YOUR LINE</div>
+          <div className="below-right">↓ HOLD TO CROUCH <span aria-hidden="true">·</span> GOLD: HIGH ROAD · MINT: LOW ROAD</div>
         </footer>
       </div>
     </main>

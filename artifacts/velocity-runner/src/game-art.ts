@@ -247,6 +247,8 @@ function findPlatform(level: LevelDefinition, x: number) {
 }
 
 function drawPlatform(ctx: CanvasRenderingContext2D, platform: Platform, camera: number, pal: Palette, theme: LevelDefinition['theme']) {
+  if (platform.route === 'upper') pal = { ...pal, trim: '#ffe298' };
+  if (platform.route === 'lower') pal = { ...pal, trim: '#84e6d5' };
   const { start, end } = platform;
   const x = screenX(start, camera);
   const width = end - start;
@@ -285,6 +287,25 @@ function drawPlatform(ctx: CanvasRenderingContext2D, platform: Platform, camera:
       block(ctx, tx, top + 17, 22, 4, '#6b789a');
       block(ctx, tx + 8, top + 28, 5, 5, '#edcf83');
     }
+  }
+}
+
+function drawRouteSigns(ctx: CanvasRenderingContext2D, level: LevelDefinition, camera: number) {
+  for (const index of [0, 3]) {
+    const platform = level.platforms[index];
+    const xWorld = platform.start + (platform.end - platform.start) * .52 - 78;
+    const x = screenX(xWorld, camera);
+    if (x < -60 || x > W + 60) continue;
+    const y = terrainHeight(platform, xWorld);
+    block(ctx, x, y - 62, 5, 62, '#5d5876');
+    block(ctx, x - 14, y - 69, 39, 28, '#343352');
+    poly(ctx, [[x - 7, y - 52], [x + 6, y - 65], [x + 19, y - 52]], '#ffe298');
+    block(ctx, x + 2, y - 54, 8, 10, '#ffe298');
+    const edge = screenX(platform.end - 48, camera);
+    const edgeY = terrainHeight(platform, platform.end - 48);
+    block(ctx, edge - 8, edgeY - 27, 25, 21, '#343352');
+    block(ctx, edge + 1, edgeY - 25, 6, 9, '#84e6d5');
+    poly(ctx, [[edge - 4, edgeY - 17], [edge + 4, edgeY - 9], [edge + 12, edgeY - 17]], '#84e6d5');
   }
 }
 
@@ -366,7 +387,8 @@ function drawCheckpoint(ctx: CanvasRenderingContext2D, xWorld: number, top: numb
 function drawFinish(ctx: CanvasRenderingContext2D, level: LevelDefinition, camera: number, pal: Palette) {
   const x = screenX(level.finishX, camera);
   if (x < -60 || x > W + 60) return;
-  const ground = terrainHeight(level.platforms[level.platforms.length - 1], level.finishX);
+  const finishPlatform = level.platforms.find(platform => !platform.route && level.finishX >= platform.start && level.finishX <= platform.end);
+  const ground = finishPlatform ? terrainHeight(finishPlatform, level.finishX) : 438;
   block(ctx, x - 4, ground - 124, 8, 124, pal.trim);
   block(ctx, x + 44, ground - 124, 8, 124, pal.trim);
   block(ctx, x + 3, ground - 124, 42, 8, pal.accent);
@@ -404,91 +426,138 @@ function drawParticles(ctx: CanvasRenderingContext2D, game: GameState) {
 }
 
 type Pose = 'stand' | 'runA' | 'runB' | 'jump' | 'roll';
-const spriteRows: Record<Exclude<Pose, 'roll'>, string[]> = {
+// 16-col GBA-style sprite grid; 1 cell = 1 backing pixel (P). Facing right.
+const HEAD = [
+  '....dHHhHHd.....',
+  '...dHhHHHHhHd...',
+  '..dHHhHHHHHhHd..',
+  '..HHhSSSSSSHhH..',
+  '..HhSSEeSSEeHH..',
+  '..HHSSmSSSmSHh..',
+  '.dHhSSSSSLSSHH..',
+  '.HhH.SSSSS.HhHd.',
+];
+const spriteRows: Record<Pose, string[]> = {
   stand: [
-    '......RR........', '.....RRRR.......', '.....HHHHH......', '....HHSSSHH.....',
-    '....HSESSHH.....', '....HHSSSHH.....', '.....HSHHH.......', '...RR.HHCC.......',
-    '....R.CCCC......', '......CCCCC.....', '.....CCKCC.......', '.....CCCCC.......',
-    '......CCC........', '.....LL.LL.......', '.....LL.LL.......', '....BBB.BBB......',
-    '....BBB.BBB......', '...RRR...RRR.....',
+    ...HEAD,
+    '.Hh.YTTyTTY.Hh..',
+    '.H.STTTTTTTS.h..',
+    '...STTWTTTTS....',
+    '...Y.tTTTt.Y....',
+    '....JJJJJJJ.....',
+    '....JJj.jJJ.....',
+    '....SS...SS.....',
+    '....WW...WW.....',
+    '...PPPP.PPPP....',
+    '...OGOG.OGOG....',
   ],
   runA: [
-    '......RR........', '.....RRRR.......', '.....HHHHH......', '....HHSSSHH.....',
-    '....HSESSHH.....', '....HHSSSHH.....', '.....HSHHH.......', '...RR.HHCC.......',
-    '....R.CCCC......', '......CCCCC.....', '.....CCKCC.......', '.....CCCCC.......',
-    '......CCC........', '....LL...LL......', '...LL.....LL.....', '...BBB....BBB....',
-    '..BBB......BBB...', '.RRR..........RRR',
+    ...HEAD,
+    '.Hh.YTTyTTY.Hh..',
+    '.HSTTTTTTTTTS...',
+    'SS..TTWTTTT..SS.',
+    '....tTTTTt...Y..',
+    '....JJJJJJJ.....',
+    '...JJj...JJ.....',
+    '..SS......SS....',
+    '.WW........WW...',
+    'PPPP.......PPPP.',
+    'OGOG.......OGOG.',
   ],
   runB: [
-    '......RR........', '.....RRRR.......', '.....HHHHH......', '....HHSSSHH.....',
-    '....HSESSHH.....', '....HHSSSHH.....', '.....HSHHH.......', '...RR.HHCC.......',
-    '....R.CCCC......', '......CCCCC.....', '.....CCKCC.......', '.....CCCCC.......',
-    '......CCC........', '......LL.LL......', '.....LL...LL.....', '....BBB....BBB...',
-    '...BBB......BBB..', '..RRR..........RRR',
+    ...HEAD,
+    '.Hh.YTTyTTY.Hh..',
+    '..STTTTTTTTS....',
+    '..S.TTWTTTTS....',
+    '..Y.tTTTTt.SS...',
+    '....JJJJJJJ.....',
+    '.....JJ.JJ......',
+    '.....SS.SS......',
+    '....WW...WW.....',
+    '..PPPP...PPPP...',
+    '..OGOG...OGOG...',
   ],
   jump: [
-    '......RR........', '.....RRRR.......', '.....HHHHH......', '....HHSSSHH.....',
-    '....HSESSHH.....', '....HHSSSHH.....', '.....HSHHH.......', '..RRR.HHCC.RR....',
-    '.RR...CCCC...RR..', '......CCCCC.....', '.....CCKCC.......', '.....CCCCC.......',
-    '......CCC........', '......LL.LL......', '.....LL...LL.....', '....BBB....BBB...',
-    '....BBB....BBB...', '...RRR....RRR....',
+    '.S..dHHhHHd..S..',
+    '.SdHhHHHHhHdS...',
+    '.SdHHhHHHHHhHS..',
+    '.YHHhSSSSSSHhY..',
+    '..HhSSEeSSEeHH..',
+    '..HHSSmSSSmSHh..',
+    '.dHhSSSSSLSSHH..',
+    '.HhH.SSSSS.HhHd.',
+    '.Hh.YTTyTTY.Hh..',
+    '.H..TTTTTTT..h..',
+    '....TTWTTTT.....',
+    '....tTTTTTt.....',
+    '....JJJJJJJ.....',
+    '...JJj...jJJ....',
+    '..SS.......SS...',
+    '.WWPPPP..PPPPW..',
+    '...OGOG..OGOG...',
+    '................',
+  ],
+  roll: [
+    '......dHHhHHd...',
+    '.hd..dHhHHHHhd..',
+    'HhHHdHhSSSSSHHd.',
+    '.HhHHHSEeSEeSH..',
+    '..HhHHSSmSLmSY..',
+    '...YTTTyTTTTSS..',
+    '..JJJJtTWTTS....',
+    '.SSJJJJJJSSS....',
+    'PPPPWSS..WPPPP..',
+    'OGOG.......OGOG.',
   ],
 };
 
 const spriteColors: Record<string, string> = {
-  R: '#ef83ad', H: '#49364f', S: '#ffd2b4', E: '#302b43', C: '#f7e8d5',
-  K: '#db6091', L: '#47506d', B: '#f0c567',
+  H: '#f2b955', h: '#fff1a6', d: '#9a5434', S: '#e8a37a', E: '#2a1d3d', e: '#7fe3ef',
+  m: '#f47a9a', L: '#d9466e', T: '#ff5ea8', t: '#c43d82', y: '#ffe96b', W: '#fff4ea',
+  Y: '#ffd23e', J: '#3fb8d6', j: '#1f6f99', P: '#f6f1ff', O: '#3a2547', G: '#6ff2c4',
 };
 
 function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, status: string) {
   const running = game.onGround && Math.abs(game.vx) > .38;
-  const pose: Pose = game.rolling ? 'roll' : !game.onGround ? 'jump' : running ? (Math.floor(now / 95) % 2 ? 'runA' : 'runB') : 'stand';
+  const pose: Pose = game.rolling ? 'roll' : !game.onGround ? 'jump' : running ? (Math.floor(now / 110) % 2 ? 'runA' : 'runB') : 'stand';
   const centerX = screenX(game.x, game.camera);
   const left = centerX - 25;
-  const top = game.y + (running ? Math.sin(now * .025) * 2 : 0);
+  const bob = running && Math.floor(now / 110) % 2 ? P : 0;
+  const top = game.y + (pose === 'roll' ? 0 : bob);
+  const rows = spriteRows[pose];
   ctx.save();
   if (game.vx < -.1) {
     ctx.translate(centerX * 2, 0);
     ctx.scale(-1, 1);
   }
-  if (pose === 'roll') {
-    const y = top + 1;
-    block(ctx, centerX - 25, y + 7, 50, 21, '#49364f');
-    block(ctx, centerX - 21, y, 42, 25, '#ef83ad');
-    block(ctx, centerX - 14, y - 4, 27, 27, '#f7e8d5');
-    block(ctx, centerX + 4, y + 1, 13, 13, '#ffd2b4');
-    block(ctx, centerX + 12, y + 4, 4, 5, '#302b43');
-    block(ctx, centerX - 20, y - 7, 12, 7, '#ef83ad');
-    block(ctx, centerX - 28, y + 18, 13, 5, '#f0c567');
-    ctx.restore();
-    return;
-  }
-  const rows = spriteRows[pose];
   for (let row = 0; row < rows.length; row += 1) {
     const line = rows[row];
     for (let col = 0; col < line.length; col += 1) {
       const color = spriteColors[line[col]];
-      if (!color) continue;
-      block(ctx, left + col * P, top + row * P, P, P, color);
+      if (color) block(ctx, left + col * P, top + row * P, P, P, color);
     }
   }
-  // Courier satchel, clasp, hair highlight and face sparkle.
-  block(ctx, left + 2 * P, top + 8 * P, 4 * P, 4 * P, '#8c638c');
-  block(ctx, left + 3 * P, top + 9 * P, 2 * P, P, '#f0c567');
-  block(ctx, left + 9 * P, top + 4 * P, P, P, '#fff8dc');
-  if (pose === 'jump') {
-    block(ctx, left + 2 * P, top + 2 * P, 5, 4, '#f7e8d5');
-    block(ctx, left + 12 * P, top + 2 * P, 5, 4, '#f7e8d5');
+  const spin = Math.floor(now / 80) % 2 === 0;
+  if ((running || pose === 'roll') && spin) {
+    // Wheel hubs flicker to sell the rolling skates.
+    for (let row = 0; row < rows.length; row += 1) {
+      const line = rows[row];
+      for (let col = 0; col < line.length; col += 1) {
+        if (line[col] === 'G') block(ctx, left + col * P, top + row * P, P, P, '#fff4ea');
+      }
+    }
   }
   if (Math.abs(game.vx) > 5.2 && status === 'playing') {
-    ctx.globalAlpha = .55;
-    block(ctx, left - 15, top + 11 * P, 11, 3, '#fff0cf');
-    block(ctx, left - 24, top + 14 * P, 8, 3, '#efb8cb');
+    ctx.globalAlpha = .6;
+    const fy = top + (rows.length - 3) * P;
+    block(ctx, left - 6 * P, fy, 4 * P, P, '#ff9cc8');
+    block(ctx, left - 9 * P, fy + 2 * P, 5 * P, P, '#8ff0dc');
     ctx.globalAlpha = 1;
   }
   if (game.invulnerable > 0 && Math.floor(now / 90) % 2 === 0) {
-    ctx.globalAlpha = .35;
-    block(ctx, left - 3, top - 3, 56, 63, '#fff4dd');
+    ctx.globalAlpha = .45;
+    block(ctx, left - P, top - P, 18 * P, (rows.length + 2) * P, '#fff4dd');
+    ctx.globalAlpha = 1;
   }
   ctx.restore();
 }
@@ -503,7 +572,9 @@ export function drawGameScene(ctx: CanvasRenderingContext2D, game: GameState, no
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   drawBackdrop(ctx, level, game, now);
+  ctx.translate(0, -game.cameraY);
   for (const platform of level.platforms) drawPlatform(ctx, platform, game.camera, pal, level.theme);
+  drawRouteSigns(ctx, level, game.camera);
 
   for (const rampX of level.ramps) {
     const platform = findPlatform(level, rampX);

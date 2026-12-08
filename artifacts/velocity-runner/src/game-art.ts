@@ -951,6 +951,7 @@ const spriteRows: Record<Pose, string[]> = {
     '....PP...PP.....',
     '...OGOG.OGOG....',
   ],
+  // Alternating asymmetrical push-off and recovery stances keep the glide from reading as a squat.
   runA: [
     ...HEAD,
     'hHh.JCCCCCC.JJh.',
@@ -961,10 +962,10 @@ const spriteRows: Record<Pose, string[]> = {
     '...uUUbBUUu.....',
     '...UUUUUUUU.....',
     '...uUUbBUUu.....',
-    '..JJ......JJ....',
-    'bbPP.......PPbb.',
-    '..PP........PP..',
-    'OGOG.......OGOG.',
+    '.....JJ..JJ.....',
+    '...JJ......JJ...',
+    '.bbPP....PPbb...',
+    'OGOG.....OGOG...',
   ],
   runB: [
     ...HEAD,
@@ -976,9 +977,9 @@ const spriteRows: Record<Pose, string[]> = {
     '...uUUbBUUu.....',
     '...UUUUUUUU.....',
     '...uUUbBUUu.....',
-    '.....JJ.JJ......',
-    '..bbPP...PPbb...',
-    '...PP.....PP....',
+    '.....JJ..JJ.....',
+    '....JJ......JJ..',
+    '...bbPP....PPbb.',
     '..OGOG...OGOG...',
   ],
   jump: [

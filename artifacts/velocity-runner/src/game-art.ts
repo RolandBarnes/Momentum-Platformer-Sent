@@ -1157,9 +1157,10 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
     ctx.scale(-1, 1);
   }
   // 32-bit-era pass: crisp full-pixel clusters and distinct gold, skin, and blue ramps.
-  const firstBustRow = pose === 'trick' ? 9 : 11;
-  const lastBustRow = pose === 'trick' ? 11 : 13;
-  const bustBouncePixels = Math.round(bustBounce / P) * P;
+  const firstBustRow = pose === 'trick' ? 8 : 10;
+  const lastBustRow = pose === 'trick' ? 12 : 13;
+  const bustBouncePixels = Math.sign(bustBounce)
+    * Math.min(P, Math.round(Math.abs(bustBounce / P)) * P);
   for (let row = 0; row < rows.length; row += 1) {
     const line = rows[row];
     const geometry = rowGeometry(row);
@@ -1167,8 +1168,7 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
       const ch = line[col];
       const color = spriteColors[ch];
       if (!color) continue;
-      const isBustPixel = row >= firstBustRow && row <= lastBustRow && col >= 2 && col <= 13
-        && (ch === 'C' || ch === 'c' || ch === 'X' || ch === 'S');
+      const isBustPixel = row >= firstBustRow && row <= lastBustRow && col >= 2 && col <= 13;
       const px = geometry.left + col * geometry.width;
       const py = geometry.top + (isBustPixel ? bustBouncePixels : 0);
       block(ctx, px, py, geometry.width, geometry.height, color);

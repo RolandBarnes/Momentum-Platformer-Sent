@@ -1089,19 +1089,28 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
   const bob = running && Math.floor(now / 110) % 2 ? P : 0;
   const rows = spriteRows[pose];
   const headRows = pose === 'roll' ? 0 : 10;
-  const headScaleY = pose === 'roll' ? 1 : .78;
+  const hairRows = pose === 'roll' ? 0 : 4;
+  const hairScaleY = pose === 'roll' ? 1 : .9;
+  const faceScaleY = 1;
   const bodyScaleY = pose === 'roll' ? 1 : 1.1;
-  const visualHeight = headRows * P * headScaleY + (rows.length - headRows) * P * bodyScaleY;
+  const faceRows = headRows - hairRows;
+  const visualHeight = hairRows * P * hairScaleY
+    + faceRows * P * faceScaleY
+    + (rows.length - headRows) * P * bodyScaleY;
   const top = pose === 'roll'
     ? game.y - 2 * P + P
     : game.y + PLAYER_HEIGHT - visualHeight + bob;
   const rowGeometry = (row: number) => {
     const head = row < headRows;
     const scaleX = pose === 'roll' ? 1 : head ? 1 : .92;
-    const scaleY = head ? headScaleY : bodyScaleY;
-    const rowTop = head
-      ? top + row * P * headScaleY
-      : top + headRows * P * headScaleY + (row - headRows) * P * bodyScaleY;
+    const scaleY = row < hairRows ? hairScaleY : head ? faceScaleY : bodyScaleY;
+    const faceTop = top + hairRows * P * hairScaleY;
+    const bodyTop = faceTop + faceRows * P * faceScaleY;
+    const rowTop = row < hairRows
+      ? top + row * P * hairScaleY
+      : head
+        ? faceTop + (row - hairRows) * P * faceScaleY
+        : bodyTop + (row - headRows) * P * bodyScaleY;
     return {
       left: centerX - (16 * P * scaleX) / 2,
       top: rowTop,

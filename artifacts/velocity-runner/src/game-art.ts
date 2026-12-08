@@ -953,12 +953,25 @@ const withWristCuffs = (rows: string[], cuffsByRow: readonly number[][]) => rows
   for (const col of cuffsByRow[rowIndex] ?? []) pixels[col] = 'V';
   return pixels.join('');
 });
-const RUN_TOP_A = withWristCuffs(
-  withArmPixels([[], [1, 15], [0, 15], [1, 2, 14], []]),
+const withFistHighlights = (rows: string[], highlightsByRow: readonly number[][]) => rows.map((row, rowIndex) => {
+  const pixels = [...row];
+  for (const col of highlightsByRow[rowIndex] ?? []) {
+    if (pixels[col] === 'J') pixels[col] = 'S';
+  }
+  return pixels.join('');
+});
+const RUN_TOP_A = withFistHighlights(
+  withWristCuffs(
+    withArmPixels([[], [1, 15], [0, 15], [1, 2, 14], []]),
+    [[], [], [0, 15], [], []],
+  ),
   [[], [], [], [2, 14], []],
 );
-const RUN_TOP_B = withWristCuffs(
-  withArmPixels([[], [1, 15], [1, 14], [0, 13, 14], []]),
+const RUN_TOP_B = withFistHighlights(
+  withWristCuffs(
+    withArmPixels([[], [1, 15], [1, 14], [0, 13, 14], []]),
+    [[], [], [1, 14], [], []],
+  ),
   [[], [], [], [0, 13], []],
 );
 // Original genie-skater look: pink shell top, gold headpiece, bare midriff,

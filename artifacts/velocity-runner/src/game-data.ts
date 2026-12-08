@@ -211,7 +211,7 @@ type LevelSeed = {
 
 const levelSeeds: LevelSeed[] = [
   {
-    title: "Neon Afterglow",
+    title: "Starlight Cityscape",
     setting: "CITY AFTER DARK",
     theme: "city-night",
     difficulty: 1,
@@ -226,7 +226,7 @@ const levelSeeds: LevelSeed[] = [
     hazardDensity: 1,
   },
   {
-    title: "Ribbon Bedroom",
+    title: "Ribbon Rush",
     setting: "THE DREAM ROOM",
     theme: "star-bedroom",
     difficulty: 2,
@@ -241,7 +241,7 @@ const levelSeeds: LevelSeed[] = [
     hazardDensity: 1,
   },
   {
-    title: "Firstlight Forest",
+    title: "Outcast Forest",
     setting: "THE DAWNWOOD",
     theme: "forest-dawn",
     difficulty: 3,
@@ -256,7 +256,7 @@ const levelSeeds: LevelSeed[] = [
     hazardDensity: 1.2,
   },
   {
-    title: "Twinkle Frost",
+    title: "Shimmering Frost",
     setting: "THE CRYSTAL SNOWWAY",
     theme: "snow-twinkle",
     difficulty: 4,
@@ -271,7 +271,7 @@ const levelSeeds: LevelSeed[] = [
     hazardDensity: 1.45,
   },
   {
-    title: "Sand Oasis",
+    title: "Dastardly Dunes",
     setting: "THE SUNLIT DUNES",
     theme: "desert-oasis",
     difficulty: 5,
@@ -286,7 +286,7 @@ const levelSeeds: LevelSeed[] = [
     hazardDensity: 1.5,
   },
   {
-    title: "Levitated Ruin",
+    title: "Soaring Skyway",
     setting: "THE GARGOYLE SKIES",
     theme: "levitated-ruin",
     difficulty: 6,
@@ -301,7 +301,7 @@ const levelSeeds: LevelSeed[] = [
     hazardDensity: 1.55,
   },
   {
-    title: "Airship Fortress",
+    title: "Airborne Armada",
     setting: "THE SKY ARMADA",
     theme: "airship-fortress",
     difficulty: 7,
@@ -316,7 +316,7 @@ const levelSeeds: LevelSeed[] = [
     hazardDensity: 1.65,
   },
   {
-    title: "Prism Circuit",
+    title: "Cybernetic Circuit",
     setting: "THE NEON NETWORK",
     theme: "neon-circuit",
     difficulty: 8,
@@ -331,7 +331,7 @@ const levelSeeds: LevelSeed[] = [
     hazardDensity: 1.75,
   },
   {
-    title: "Night Palace",
+    title: "Prismatic Palace",
     setting: "THE MOONLIT PALACE",
     theme: "night-palace",
     difficulty: 9,
@@ -408,17 +408,21 @@ function buildCoins(platforms: Platform[], difficulty: number): [number, number]
 
 function buildBranchRoutes(main: Platform[], difficulty: number): Platform[] {
   const branches: Platform[] = [];
-  // Two route-choice sections per stage, widely spaced vertically:
-  // upper gold path requires a fast uphill slope jump; lower mint path sits deep below and ramps back up.
+  // Two route-choice sections per stage:
+  // upper gold shortcuts require a steeper uphill launch and bypass extra main-route platforms;
+  // lower mint paths sit deep below and reconnect to the main route.
   for (const index of [0, 3]) {
     const entry = main[index];
-    const exit = main[Math.min(index + 2, main.length - 1)];
-    if (!entry || entry === exit) continue;
+    const upperExit = main[Math.min(index + 3, main.length - 1)];
+    const lowerExit = main[Math.min(index + 2, main.length - 1)];
+    if (!entry || !upperExit || !lowerExit || entry === upperExit || entry === lowerExit) continue;
     const start = entry.start + (entry.end - entry.start) * .72;
-    const end = exit.start + (exit.end - exit.start) * .45;
+    // Land near the start of a farther main platform so the high path has plenty
+    // of runway to drop onto solid track after skipping two intervening platforms.
+    const end = upperExit.start + (upperExit.end - upperExit.start) * .03;
     const middle = (start + end) / 2;
-    const upperY = Math.min(entry.top, exit.top) - 210;
-    const gap = 46 + difficulty * 10;
+    const upperY = Math.min(entry.top, upperExit.top) - (230 + difficulty * 2);
+    const gap = 58 + difficulty * 11;
     for (const [a, b, sign] of [[start, middle - gap / 2, 1], [middle + gap / 2, end, -1]]) {
       const length = b - a;
       branches.push({
@@ -432,7 +436,7 @@ function buildBranchRoutes(main: Platform[], difficulty: number): Platform[] {
       });
     }
     const lowerStart = entry.end - 85;
-    const lowerEnd = exit.start + 150;
+    const lowerEnd = lowerExit.start + 150;
     const lowerSpan = lowerEnd - lowerStart;
     branches.push({
       start: lowerStart, end: lowerEnd, top: 690, route: "lower",
@@ -440,8 +444,8 @@ function buildBranchRoutes(main: Platform[], difficulty: number): Platform[] {
         { x: lowerStart, y: entry.top + 190 },
         { x: lowerStart + lowerSpan * .22, y: 700 },
         { x: lowerStart + lowerSpan * .7, y: 700 },
-        { x: lowerEnd - 95, y: exit.top + 96 },
-        { x: lowerEnd, y: exit.top + 96 },
+        { x: lowerEnd - 95, y: lowerExit.top + 96 },
+        { x: lowerEnd, y: lowerExit.top + 96 },
       ],
     });
   }
@@ -657,6 +661,7 @@ export function createGame(
   actIndex: 0 | 1 = 0,
 ): GameState {
   const level = LEVELS[levelIndex];
+  lifeProgress = parcels;
   const spawnX = actStartX(level, actIndex);
   const spawnPlatform = level.platforms.find(platform =>
     !platform.route && spawnX >= platform.start && spawnX <= platform.end,

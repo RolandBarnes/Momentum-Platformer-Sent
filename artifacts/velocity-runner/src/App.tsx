@@ -863,17 +863,16 @@ function App() {
         game.trickCooldown = Math.max(0, game.trickCooldown - dt);
         const inputs = inputRef.current;
 
-        const awardParcels = (amount: number, countForLife: boolean) => {
+        const awardParcels = (amount: number) => {
           game.parcels += amount;
-          if (countForLife) {
-            game.lifeProgress += amount;
-            while (game.lifeProgress >= PARCELS_PER_LIFE) {
-              game.lifeProgress -= PARCELS_PER_LIFE;
-              game.lives += 1;
-              game.callouts.push({ text: '1UP!', x: game.x, y: game.y - 18, life: 1.4, color: '#ffe45e' });
-              for (let i = 0; i < 10; i += 1) {
-                game.particles.push({ x: game.x + (i - 5) * 6, y: game.y + 10, life: 1.2, color: i % 2 ? '#ffe45e' : '#42e8ff' });
-              }
+          game.lifeProgress = game.parcels;
+          while (game.parcels >= PARCELS_PER_LIFE) {
+            game.parcels -= PARCELS_PER_LIFE;
+            game.lifeProgress = game.parcels;
+            game.lives += 1;
+            game.callouts.push({ text: '1UP!', x: game.x, y: game.y - 18, life: 1.4, color: '#ffe45e' });
+            for (let i = 0; i < 10; i += 1) {
+              game.particles.push({ x: game.x + (i - 5) * 6, y: game.y + 10, life: 1.2, color: i % 2 ? '#ffe45e' : '#42e8ff' });
             }
           }
         };
@@ -932,7 +931,7 @@ function App() {
             game.trickName = trickNames[(game.trickCombo - 1) % trickNames.length];
             game.vx += Math.sign(game.vx || 1) * 1.35;
             game.score += 200 * game.trickCombo;
-            awardParcels(2, true);
+            awardParcels(2);
             game.callouts.push({
               text: `${game.trickName}${game.trickCombo > 1 ? ` x${game.trickCombo}` : ''}`,
               x: game.x,
@@ -1103,7 +1102,7 @@ function App() {
             game.vy = stomped ? -level.jumpPower * 0.62 : game.vy;
             game.onGround = false;
             game.score += 500;
-            awardParcels(1, true);
+            awardParcels(1);
             game.callouts.push({ text: 'GARGOYLE DOWN!', x: enemy.x, y: enemy.y - 28, life: 1, color: '#5ef0d4' });
             for (let i = 0; i < 10; i += 1) {
               game.particles.push({ x: enemy.x + (i - 5) * 4, y: enemy.y, life: 1, color: i % 2 ? '#b78cff' : '#5ef0d4' });
@@ -1127,6 +1126,7 @@ function App() {
           if (game.parcels > 0) {
             const dropCount = Math.min(5, game.parcels);
             game.parcels = 0;
+            game.lifeProgress = 0;
             const spread = [-4.8, -2.5, 0, 2.5, 4.8];
             for (let i = 0; i < dropCount; i += 1) {
               game.droppedParcels.push({
@@ -1183,7 +1183,7 @@ function App() {
             }
           }
           if (dp.pickupDelay <= 0 && Math.abs(game.x - dp.x) < 24 && Math.abs(game.y + 24 - dp.y) < 30) {
-            awardParcels(1, false);
+            awardParcels(1);
             game.score += 50;
             for (let i = 0; i < 4; i += 1) game.particles.push({ x: dp.x, y: dp.y, life: .8, color: '#ffe55c' });
             continue;
@@ -1196,7 +1196,7 @@ function App() {
           if (!coin.taken && Math.abs(game.x - coin.x) < 24 && Math.abs(game.y + 19 - coin.y) < 28) {
             coin.taken = true;
             game.score += 100;
-            awardParcels(1, true);
+            awardParcels(1);
             for (let i = 0; i < 6; i += 1) game.particles.push({ x: coin.x, y: coin.y, life: 1, color: i % 2 ? '#ffe38a' : '#fff5fb' });
           }
         }
@@ -1270,17 +1270,17 @@ function App() {
   const nextActLabel = currentGame.actIndex === 0
     ? 'ACT 2'
     : currentGame.levelIndex < LEVELS.length - 1
-      ? `LEVEL ${currentGame.levelIndex + 2} · ACT 1`
+      ? `STAGE ${currentGame.levelIndex + 2} · ACT 1`
       : 'CAMPAIGN COMPLETE';
   const stateCopy = status === 'ready'
-    ? 'Skate 9 levels with 2 acts each and one checkpoint in every act. Hold your speed to charge Boost; Star Parcels shorten the charge and add to your act rank!'
+    ? 'Skate 9 stages with 2 acts each and one checkpoint in every act. Hold your speed to charge Boost; Star Parcels shorten the charge and add to your act rank!'
     : status === 'paused'
       ? 'HOLD IT! YOUR RUN IS PAUSED RIGHT WHERE YOU LEFT OFF.'
       : status === 'gameover'
-        ? 'OUT OF LIVES! RETRY TO RESTART THE CAMPAIGN AT LEVEL 1 WITH 3 LIVES.'
+        ? 'OUT OF LIVES! RETRY TO RESTART THE CAMPAIGN AT STAGE 01 WITH 3 LIVES.'
         : status === 'stage-clear'
           ? `ACT ${currentGame.actIndex + 1} CLEAR! NEXT: ${nextActLabel === 'ACT 2' ? `${currentLevel.title.toUpperCase()} · ACT 2` : nextActLabel}. YOUR LIVES AND STAR PARCELS CARRY OVER.`
-          : 'ALL 18 ACTS COMPLETE! EVERY LEVEL AND BOTH ACTS CLEARED!';
+          : 'ALL 18 ACTS COMPLETE! ALL NINE STAGES AND BOTH ACTS CLEARED!';
 
   return (
     <main className="runner-shell" data-testid="game-screen">
@@ -1290,7 +1290,7 @@ function App() {
             <div className="brand-mark" aria-hidden="true">★</div>
             <div>
               <div className="brand-name">STARLETTER EXPRESS</div>
-              <div className="brand-kicker" data-testid="status-level">LEVEL {currentLevel.number}/{LEVELS.length} · ACT {currentGame.actIndex + 1}/2 · {currentLevel.title.toUpperCase()}</div>
+              <div className="brand-kicker" data-testid="status-level">STAGE {String(currentLevel.number).padStart(2, '0')} · ACT {currentGame.actIndex + 1}/2 · {currentLevel.title.toUpperCase()}</div>
             </div>
           </div>
           <div className="top-note"><span className="live-dot" /> 32-BIT SKYWAY BATTLE EDITION</div>
@@ -1357,7 +1357,7 @@ function App() {
             <div className="state-screen" data-testid={`overlay-${status}`}>
               <div className="state-card">
                 <div className="sb-ribbon">
-                  <span>{status === 'gameover' ? 'KO · RETURN TO LEVEL 1' : status === 'won' ? 'ALL CLEAR' : status === 'stage-clear' ? `LEVEL ${currentLevel.number} · ACT ${currentGame.actIndex + 1} CLEAR` : status === 'paused' ? 'PAUSED' : 'LEVEL 01 · ACT 1/2 READY'}</span>
+                  <span>{status === 'gameover' ? 'KO · RETURN TO STAGE 01' : status === 'won' ? 'ALL CLEAR' : status === 'stage-clear' ? `STAGE ${String(currentLevel.number).padStart(2, '0')} · ACT ${currentGame.actIndex + 1} CLEAR` : status === 'paused' ? 'PAUSED' : 'STAGE 01 · ACT 1/2 READY'}</span>
                   <span>♥×{hud.lives}</span>
                 </div>
                 {(status === 'won' || status === 'stage-clear') ? (
@@ -1398,11 +1398,11 @@ function App() {
                     <div className="record-strip">
                       <span>SCORE <strong>{hud.score}</strong></span>
                       <span className="record-divider" />
-                      <span>LEVEL <strong>{currentLevel.number}/{LEVELS.length} · ACT {currentGame.actIndex + 1}/2</strong></span>
+                      <span>STAGE <strong>{String(currentLevel.number).padStart(2, '0')}/{String(LEVELS.length).padStart(2, '0')} · ACT {currentGame.actIndex + 1}/2</strong></span>
                     </div>
                     <div style={{ height: 16 }} />
                     <button type="button" className="primary-action" data-testid="button-gameover-retry" onClick={retryStage}>
-                      <span>RESTART AT LEVEL 1</span><span className="action-arrow" aria-hidden="true">▶</span>
+                      <span>RESTART AT STAGE 01</span><span className="action-arrow" aria-hidden="true">▶</span>
                     </button>
                   </>
                 ) : (
@@ -1428,7 +1428,7 @@ function App() {
                     </button>
                     {status === 'paused' && (
                       <div className="secondary-row">
-                        <button type="button" className="quiet-action" data-testid="button-restart-paused" onClick={retryStage}>RETRY LEVEL</button>
+                        <button type="button" className="quiet-action" data-testid="button-restart-paused" onClick={retryStage}>RETRY STAGE</button>
                       </div>
                     )}
                     {status === 'ready' && (
@@ -1444,7 +1444,7 @@ function App() {
             </div>
           )}
         </section>
-        <ol className="stage-map" aria-label="Nine levels, each with two acts">
+        <ol className="stage-map" aria-label="Nine stages, each with two acts">
           {LEVELS.map((level, index) => (
             <li key={level.number} className={index === gameRef.current.levelIndex ? 'stage-current' : index < gameRef.current.levelIndex || status === 'won' ? 'stage-complete' : ''} data-testid={`stage-${level.number}`}>
               <button
@@ -1452,9 +1452,9 @@ function App() {
                 className="stage-select"
                 onClick={() => startRun(index)}
                 disabled={status !== 'ready' && status !== 'won'}
-                aria-label={`Start at Level ${level.number}: ${level.title}`}
+                aria-label={`Start at Stage ${String(level.number).padStart(2, '0')}: ${level.title}`}
               >
-                <b>LEVEL {String(level.number).padStart(2, '0')}</b><span>{level.title} · 2 ACTS</span>
+                <b>STAGE {String(level.number).padStart(2, '0')}</b><span>{level.title} · 2 ACTS</span>
               </button>
             </li>
           ))}

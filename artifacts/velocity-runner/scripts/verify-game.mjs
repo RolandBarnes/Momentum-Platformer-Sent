@@ -57,8 +57,8 @@ console.log('PASS held crouch, release, slope momentum, and no overhead snapping
 assert.equal(d.LEVELS[3].theme, 'snow-twinkle');
 assert.equal(d.LEVELS[3].hazardKind, 'icicle');
 assert.deepEqual(d.LEVELS.map(level => level.title), [
-  'Neon Afterglow', 'Ribbon Bedroom', 'Firstlight Forest', 'Twinkle Frost',
-  'Sand Oasis', 'Levitated Ruin', 'Airship Fortress', 'Prism Circuit', 'Night Palace',
+  'Starlight Cityscape', 'Ribbon Rush', 'Outcast Forest', 'Shimmering Frost',
+  'Dastardly Dunes', 'Soaring Skyway', 'Airborne Armada', 'Cybernetic Circuit', 'Prismatic Palace',
 ]);
 assert.equal(d.LEVELS[4].theme, 'desert-oasis');
 assert.equal(d.LEVELS[5].theme, 'levitated-ruin');
@@ -134,18 +134,29 @@ game.y = firstCoin.y - 19;
 tick(game, 1, {}, clean);
 assert.equal(game.lives, 4, 'Collecting the 100th Star Parcel must award a 1UP.');
 assert.equal(game.lifeProgress, 0);
+assert.equal(game.parcels, 0, 'The 1UP threshold must use and spend currently held Star Parcels.');
 
 // Hit by spike with >= 5 Star Parcels loses all Star Parcels and drops 5 bouncing parcels.
 game = d.createGame(0);
 game.parcels = 18;
+game.lifeProgress = 99;
 const firstHazard = d.LEVELS[0].hazards[0];
 const hazPlatform = d.LEVELS[0].platforms.find(p => !p.route && firstHazard.x >= p.start && firstHazard.x <= p.end);
 game.x = firstHazard.x;
 game.y = d.terrainHeight(hazPlatform, firstHazard.x) - d.PLAYER_HEIGHT;
 tick(game, 1, {}, d.LEVELS);
 assert.equal(game.parcels, 0, 'Hitting a hazard must lose all Star Parcels.');
+assert.equal(game.lifeProgress, 0, 'Losing held Star Parcels must also reset extra-life progress.');
 assert.equal(game.droppedParcels.length, 5, 'Hitting a hazard with >=5 parcels must drop 5 Star Parcels.');
 assert.equal(game.lives, 3, 'Surviving a hit with Star Parcels must not cost a life.');
+game.x = firstCoin.x;
+game.y = firstCoin.y - 19;
+game.vx = 0;
+game.invulnerable = 90;
+tick(game, 2, {}, d.LEVELS);
+assert.equal(game.lives, 3, 'Lifetime parcels must not award an extra life after the held parcels were lost.');
+assert.equal(game.parcels, 1);
+assert.equal(game.lifeProgress, 1);
 
 // Hit by spike with 0 Star Parcels costs 1 life and triggers Game Over at 0 lives.
 game = d.createGame(0);
@@ -261,13 +272,19 @@ for (let stage = 0; stage < d.LEVELS.length; stage++) {
   const level = clean[stage];
   const uppers = level.platforms.filter(p => p.route === 'upper');
   const lowers = level.platforms.filter(p => p.route === 'lower');
+  const main = level.platforms.filter(p => !p.route);
   assert.equal(uppers.length, 4);
   assert.equal(lowers.length, 2);
   for (let section = 0; section < 2; section++) {
-    const entry = level.platforms[section === 0 ? 0 : 3];
+    const entryIndex = section === 0 ? 0 : 3;
+    const entry = main[entryIndex];
     const upper = uppers[section * 2];
     const lower = lowers[section];
-    assert.ok(entry.top - upper.top >= 200, `Stage ${stage + 1}: upper route must be widely spaced above main.`);
+    assert.ok(entry.top - upper.top >= 230, `Stage ${stage + 1}: upper route must be harder to reach.`);
+    const shortcutExit = main[Math.min(entryIndex + 3, main.length - 1)];
+    assert.ok(uppers[section * 2 + 1].end >= shortcutExit.start &&
+      uppers[section * 2 + 1].end < shortcutExit.end,
+      `Stage ${stage + 1}: high route must skip extra main-route sections.`);
     assert.ok(lower.top - entry.top >= 240, `Stage ${stage + 1}: lower route must be widely spaced below main.`);
     // Flat-ground jump must NOT reach the upper route.
     const flatPeakRise = (level.jumpPower * level.jumpPower) / (2 * level.gravity);

@@ -922,27 +922,31 @@ type Pose = 'stand' | 'runA' | 'runB' | 'jump' | 'roll' | 'trick';
 // Original Y2K pop-skater: blonde/red-accented hair, bow, crop top, wrap mini, and bold accessories.
 // Keep feet aligned to the standing/crouching hitbox baseline while the face and body use distinct vertical scales.
 const HEAD = [
-  '...bbHh...hHHd..',
-  '.bbbHHd..dHHhHd.',
-  '..dbbdHHHHdbbd..',
+  '...HHHh...hHHd..',
+  '.HHHHHd..dHHhHd.',
+  '..dHHdHHHHdHHd..',
   '.hHdHhHHHHhHdHh.',
   '.HhdHHSSSSSHhdH.',
   'hH.HhSEWSSEWSHH.',
   'Hh.HHSEWSSEWSHh.',
   'H..dHhSSSmSSmSHH',
-  'h..HhH.SSSSS.HhH',
-  'd..hH........Hh.',
+  'h..HHH.SSSSS.HHh',
+  'd..HH........HHd',
+];
+// Shared fuller shell top and centered bare midriff keep grounded and airborne art consistent.
+const PINK_TOP = [
+  '..HhJCCCCCCJ.JHh',
+  '..HJCCXSXCCCJ.H.',
+  '...JccXSSXccJ...',
+  '...JccSSccJ.....',
+  '.....JSSSSSSJ...',
 ];
 // Original genie-skater look: pink shell top, gold headpiece, bare midriff,
 // blue draped hip panels, white leg warmers, blonde hair, and skates.
 const spriteRows: Record<Pose, string[]> = {
   stand: [
     ...HEAD,
-    '.JJCCCCCCCCJJ...',
-    '.JCCCXXSSXXCCCJ.',
-    '..AJCCXSSXCCJA..',
-    '...JccSSccJ.....',
-    '.JSSSSSSJ.......',
+    ...PINK_TOP,
     '...uUUbBUUu.....',
     '...UUUUUUUU.....',
     '...uUUbBUUu.....',
@@ -954,11 +958,7 @@ const spriteRows: Record<Pose, string[]> = {
   // Alternating asymmetrical push-off and recovery stances keep the glide from reading as a squat.
   runA: [
     ...HEAD,
-    'hHh.JCCCCCC.JJh.',
-    'J..SCCXXSSXXC.J.',
-    'SA..JCCCcCCJAS..',
-    '....J.CCCc..J...',
-    '...JSSSSSSJ.....',
+    ...PINK_TOP,
     '...uUUbBUUu.....',
     '..uUUbBUUu......',
     '.uUUbBUUu.......',
@@ -969,11 +969,7 @@ const spriteRows: Record<Pose, string[]> = {
   ],
   runB: [
     ...HEAD,
-    '.Hh.JCCCCCC.JHh.',
-    '..JCCXSSXCCJ....',
-    '..AJ.CCCcCCJA...',
-    '..L.cCCc..LL....',
-    '...JSSSSSSJ.....',
+    ...PINK_TOP,
     '...uUUbBUUu.....',
     '....uUUbBUUu....',
     '.....uUUbBUUu...',
@@ -993,11 +989,7 @@ const spriteRows: Record<Pose, string[]> = {
     'H..dHhSSSmSSmSHH',
     'h..HhHSSSSSLSSHH',
     'h..HhH.SSSSS.HhH',
-    '...Hh.JCCCJ.JHh.',
-    '...H.JCCSCCJJ.h.',
-    '.....CCSCC......',
-    '......LcCCc.....',
-    '.....JSSSSSSJ...',
+    ...PINK_TOP,
     '.....uUUbBUU....',
     '.....UUUUUU.....',
     '.....UUbBUU.....',
@@ -1047,7 +1039,7 @@ const spriteRows: Record<Pose, string[]> = {
 };
 
 const spriteColors: Record<string, string> = {
-  H: '#f5c762', h: '#fff4b5', d: '#d45b3f', S: '#f2b394', E: '#2a1d3d', e: '#7fe3ef',
+  H: '#eeb942', h: '#ffda62', d: '#d8454c', S: '#f2b394', E: '#6b4529', e: '#fff9fc',
   m: '#f47a9a', L: '#d9466e', T: '#ed398d', t: '#bd2868', W: '#fff9fc',
   J: '#e7a084', A: '#ffc6e7', B: '#242128', b: '#ffe15c',
   C: '#f33d9b', c: '#b92470', X: '#ff9bd1', U: '#2b76c8', u: '#17447e',
@@ -1065,7 +1057,7 @@ function stepBustSpring(now: number, game: GameState, running: boolean, pose: Po
     : !game.onGround
       ? Math.sin(now / 90) * .8
       : pose === 'trick' ? Math.sin(now / 100) * .6 : 0;
-  const target = pose === 'roll' ? 0 : P * 1.15 * speed * stride;
+  const target = pose === 'roll' ? 0 : P * 2.4 * speed * stride;
   const dt = bustSpringTime === 0 ? 0 : Math.min(.05, Math.max(0, (now - bustSpringTime) / 1000));
   bustSpringTime = now;
   const stiffness = 190;
@@ -1135,7 +1127,7 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
     const head = row < headRows;
     const upperBody = row >= headRows && row < headRows + upperBodyRows;
     const chest = upperBody && row < headRows + 4;
-    const scaleX = pose === 'roll' ? 1 : head ? .86 : chest ? 1.02 : .82;
+  const scaleX = pose === 'roll' ? 1 : head ? .86 : chest ? 1.12 : .82;
     const isSkate = pose !== 'roll' && row === skateRow;
     const scaleY = row < hairRows ? hairScaleY
       : head ? faceScaleY
@@ -1166,7 +1158,7 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
   }
   // 32-bit-era pass: crisp full-pixel clusters and distinct gold, skin, and blue ramps.
   const firstBustRow = pose === 'trick' ? 9 : 11;
-  const lastBustRow = pose === 'trick' ? 10 : 12;
+  const lastBustRow = pose === 'trick' ? 11 : 13;
   const bustBouncePixels = Math.round(bustBounce / P) * P;
   for (let row = 0; row < rows.length; row += 1) {
     const line = rows[row];
@@ -1175,7 +1167,7 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
       const ch = line[col];
       const color = spriteColors[ch];
       if (!color) continue;
-      const isBustPixel = row >= firstBustRow && row <= lastBustRow && col >= 4 && col <= 11
+      const isBustPixel = row >= firstBustRow && row <= lastBustRow && col >= 2 && col <= 13
         && (ch === 'C' || ch === 'c' || ch === 'X' || ch === 'S');
       const px = geometry.left + col * geometry.width;
       const py = geometry.top + (isBustPixel ? bustBouncePixels : 0);
@@ -1186,8 +1178,8 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
     const bustRow = pose === 'trick' ? 9 : 11;
     const bustTop = rowGeometry(bustRow).top + bustBouncePixels;
     const cupOffset = P * 1.55;
-    block(ctx, centerX - cupOffset - P / 2, bustTop, P, P, '#fff1a1');
-    block(ctx, centerX + cupOffset - P / 2, bustTop, P, P, '#fff1a1');
+    block(ctx, centerX - cupOffset - P / 2, bustTop, P, P, '#ffb2d7');
+    block(ctx, centerX + cupOffset - P / 2, bustTop, P, P, '#ffb2d7');
   }
   const spin = Math.floor(now / 80) % 2 === 0;
   if ((running || pose === 'roll') && spin) {

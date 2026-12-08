@@ -922,9 +922,9 @@ type Pose = 'stand' | 'runA' | 'runB' | 'jump' | 'roll' | 'trick';
 // Original Y2K pop-skater: blonde/red-accented hair, bow, crop top, wrap mini, and bold accessories.
 // Keep feet aligned to the standing/crouching hitbox baseline while the face and body use distinct vertical scales.
 const HEAD = [
-  '...XXHh...hHHd..',
-  '.XXXHHd..dHHhHd.',
-  '..dTTdHHHHdTTd..',
+  '...bbHh...hHHd..',
+  '.bbbHHd..dHHhHd.',
+  '..dbbdHHHHdbbd..',
   '.hHdHhHHHHhHdHh.',
   '.HhdHHSSSSSHhdH.',
   'hH.HhSEEeSSEEeHH',
@@ -933,58 +933,58 @@ const HEAD = [
   'h..HhH.SSSSS.HhH',
   'd..hH........Hh.',
 ];
-// Y2K party look: glossy pink crop top, white wrap mini, oversized bow,
-// bracelets, blonde twin buns, and red hair accents.
+// Original genie-skater look: gold shell top and headpiece, bare midriff,
+// blue draped hip panels, gold jewelry, blonde hair, and knee-high socks.
 const spriteRows: Record<Pose, string[]> = {
   stand: [
     ...HEAD,
-    '.JJTTTTTTTTJJ...',
-    '.J.TTTSTTTT.J...',
-    '..AJ.TTTtTTJA...',
-    '...L.TTTT.L.....',
+    '.JJCCCCCCCCJJ...',
+    '.J.CCCSCCCC.J...',
+    '..AJ.CCCcCCJA...',
+    '...J.CCCC.J.....',
     '...JSSSSSSJ.....',
     '...JSSmSSSJ.....',
-    '...WWWWWWWW.....',
-    '...WAWtWWWW.....',
+    '...UUUUUUUU.....',
+    '...uUUbBUUu.....',
     '....JJ...JJ.....',
-    '...PPPP.PPPP....',
+    '...bbPP.PPbb....',
     '....PP...PP.....',
     '...OGOG.OGOG....',
   ],
   runA: [
     ...HEAD,
-    'hHh.JTTTTTT.JJh.',
-    'J..STTTSTTTT..J.',
-    'SA..JTTTtTTJAS..',
-    '....LtTTt...L...',
+    'hHh.JCCCCCC.JJh.',
+    'J..SCCCSCCCC..J.',
+    'SA..JCCCcCCJAS..',
+    '....J.CCCc..J...',
     '...JSSSSSSJ.....',
     '...JSSmSSSJ.....',
-    '...WWWWWWWW.....',
-    '...WAWtWWWW.....',
+    '...UUUUUUUU.....',
+    '...uUUbBUUu.....',
     '..JJ......JJ....',
-    'PPPP.......PPPP.',
+    'bbPP.......PPbb.',
     '..PP........PP..',
     'OGOG.......OGOG.',
   ],
   runB: [
     ...HEAD,
-    '.Hh.JTTTTTT.JHh.',
-    '..JTTTSTTTJ.....',
-    '..AJTTTtTTJA....',
-    '..L.tTTt..LL....',
+    '.Hh.JCCCCCC.JHh.',
+    '..JCCCSCCCJ.....',
+    '..AJ.CCCcCCJA...',
+    '..L.cCCc..LL....',
     '...JSSSSSSJ.....',
     '...JSSmSSSJ.....',
-    '...WWWWWWWW.....',
-    '...WAWtWWWW.....',
+    '...UUUUUUUU.....',
+    '...uUUbBUUu.....',
     '.....JJ.JJ......',
-    '..PPPP...PPPP...',
+    '..bbPP...PPbb...',
     '...PP.....PP....',
     '..OGOG...OGOG...',
   ],
   jump: [
     '..dHHh....hHHd..',
     '.dHhHHd..dHHhHd.',
-    '.SdTTdHHHHdTTdS.',
+    '.SdbbdHHHHdbbdS.',
     '.ShHdHhHHHHhHdS.',
     '.SHhdHHSSSSSHhS.',
     'hH.HhSEEeSSEEeHH',
@@ -992,29 +992,29 @@ const spriteRows: Record<Pose, string[]> = {
     'H..dHhSSSmSSmSHH',
     'h..HhHSSSSSLSSHH',
     'h..HhH.SSSSS.HhH',
-    '...Hh.JTTTJ.JHh.',
-    '...H.JTTSTTJJ.h.',
-    '.....TTSTT......',
-    '......LtTTt.....',
+    '...Hh.JCCCJ.JHh.',
+    '...H.JCCSCCJJ.h.',
+    '.....CCSCC......',
+    '......LcCCc.....',
     '.....JSSSSSSJ...',
     '.....JSSmSSSJ...',
-    '.....WWWWWW.....',
-    '.....WAWtWW.....',
+    '.....UUUUUU.....',
+    '.....UUbBUU.....',
     '....JJ.....JJ...',
-    '...PP.....PP....',
+    '...bPP...PPb....',
     '.....PP..PP.....',
     '.....OGOG..OGOG.',
   ],
   roll: [
     '....dHHh..hHHd..',
     '...dHhHHddHHhHd.',
-    '.hd.dTTdHHdTTd..',
+    '.hd.dbbdHHdbbd..',
     'hHHHdhHSSSSSHHd.',
     'Hh.HHHSEeSEeSH..',
     'H..HhHHSSmSLmSS.',
-    '....JJTTTTJJSS..',
-    '...AJTWWTJAAS...',
-    '..WWAWWWWWWWWW..',
+    '....JJCCCCJJSS..',
+    '...AJCCbCJAAS...',
+    '..UUUbbUUUUUUU..',
     '.PPPP......PPPP.',
     '.OGOG.......OGOG',
     '................',
@@ -1022,22 +1022,22 @@ const spriteRows: Record<Pose, string[]> = {
   trick: [
     'h.dHHh....hHHd.h',
     'HdHhHHd..dHHhHdH',
-    'S.dTTdHHHHdTTd.S',
+    'S.dbbdHHHHdbbd.S',
     'SShHdHhHHHHhHdSS',
     '.SHhdHHSSSSSHhS.',
     '..HHhSSEeSSEeHH.',
     '..dHHSSmSSSmSHh.',
     '..hHhSSSSSLSSHH.',
-    '...H.JTTTTTTJ.h.',
-    '.....JTTSTTJ....',
-    '.....AJTTtTJA...',
-    '....L.tTTt.L....',
+    '...H.JCCCCCCJ.h.',
+    '.....JCCSCCJ....',
+    '.....AJCCcCJA...',
+    '....J.cCCc.J....',
     '....JSSSSSSJ....',
     '....JSSmSSSJ....',
-    '....WWWWWWWW....',
-    '...WAWtWWWW.....',
+    '....UUUUUUUU....',
+    '...uUUbBUUu.....',
     '...JJJ.......JJJ',
-    '..PPPP....PPPP..',
+    '..bbPP....PPbb..',
     '...PP....PP.....',
     '....OGOG.OGOG...',
     '................',
@@ -1049,13 +1049,15 @@ const spriteColors: Record<string, string> = {
   H: '#f5c762', h: '#fff4b5', d: '#d45b3f', S: '#f2b394', E: '#2a1d3d', e: '#7fe3ef',
   m: '#f47a9a', L: '#d9466e', T: '#ed398d', t: '#bd2868', W: '#fff9fc',
   J: '#e7a084', A: '#ffc6e7', B: '#242128', b: '#ffe15c',
-  X: '#f34f98', P: '#ffeef8', O: '#592c54', G: '#7ceef5',
+  C: '#f6b52e', c: '#d17a18', U: '#2b76c8', u: '#17447e',
+  X: '#f34f98', P: '#274b86', O: '#592c54', G: '#7ceef5',
 };
 
 const rimColors: Record<string, string> = {
   H: '#9c5d38', h: '#c98e3a', d: '#78372d', S: '#bd7560', T: '#a82268', t: '#75184a',
   J: '#bd7560', A: '#bd6999', B: '#111015', b: '#b98628',
-  X: '#9f235d', P: '#c978ad', O: '#261229', G: '#2a8fa8', W: '#d4b8cc',
+  C: '#a95a16', c: '#713914', U: '#17447e', u: '#0d2b59',
+  X: '#9f235d', P: '#102b55', O: '#261229', G: '#2a8fa8', W: '#d4b8cc',
   m: '#c4546e', L: '#9a2e4e',
 };
 
@@ -1187,8 +1189,8 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
       const firstBustRow = pose === 'trick' ? 9 : 11;
       const lastBustRow = pose === 'trick' ? 10 : 12;
       if (row >= firstBustRow && row <= lastBustRow && col >= 4 && col <= 11
-        && (ch === 'T' || ch === 't' || ch === 'S') && Math.abs(bustBounce) > F) {
-        // Spring-driven pink fabric and neckline pixels move without affecting the hitbox.
+        && (ch === 'C' || ch === 'c' || ch === 'S') && Math.abs(bustBounce) > F) {
+        // Spring-driven gold fabric and neckline pixels move without affecting the hitbox.
         fb(ctx, px, py + bustBounce, geometry.width, geometry.height, color);
       }
       const up = at(row - 1, col), dn = at(row + 1, col), lf = at(row, col - 1), rt = at(row, col + 1);
@@ -1224,6 +1226,16 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
       } else if (ch === 'b') {
         fb(ctx, px, py, geometry.width, geometry.height, '#fff1a1');
         fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#e1a942');
+      } else if (ch === 'C') {
+        fb(ctx, px, py, halfWidth, halfHeight, '#fff1a1');
+        if ((row + col) % 2 === 0) fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#ffe16b');
+      } else if (ch === 'c') {
+        fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#a95a16');
+      } else if (ch === 'U') {
+        fb(ctx, px, py, halfWidth, halfHeight, '#78baff');
+        if ((row + col) % 2 === 0) fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#1c579e');
+      } else if (ch === 'u') {
+        fb(ctx, px, py + halfHeight, geometry.width, halfHeight, '#0d2b59');
       } else if (ch === 'X') {
         fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#ff9ac8');
         if ((row + col) % 2 === 0) fb(ctx, px, py, halfWidth, halfHeight, '#ffd3e8');
@@ -1251,8 +1263,8 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
     const cupOffset = P * 1.55;
     ctx.save();
     ctx.globalAlpha = .9;
-    fb(ctx, centerX - cupOffset - F, bustTop, 2 * F, F, '#ffb2da');
-    fb(ctx, centerX + cupOffset - F, bustTop, 2 * F, F, '#ffb2da');
+    fb(ctx, centerX - cupOffset - F, bustTop, 2 * F, F, '#fff1a1');
+    fb(ctx, centerX + cupOffset - F, bustTop, 2 * F, F, '#fff1a1');
     ctx.restore();
   }
   const spin = Math.floor(now / 80) % 2 === 0;

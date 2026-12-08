@@ -1,4 +1,4 @@
-import { actFinishX, LEVELS, terrainHeight, railHeight, type Platform, type Rail, type GameState, type LevelDefinition } from './game-data';
+import { actFinishX, LEVELS, PLAYER_HEIGHT, terrainHeight, railHeight, type Platform, type Rail, type GameState, type LevelDefinition } from './game-data';
 
 const W = 1000;
 const H = 560;
@@ -917,17 +917,19 @@ function drawParticles(ctx: CanvasRenderingContext2D, game: GameState) {
 }
 
 type Pose = 'stand' | 'runA' | 'runB' | 'jump' | 'roll' | 'trick';
-// 16-col sprite grid with twin space buns (odango) and flowing twin tails. Facing right.
-// Top 2 rows sit above game.y so the buns stand proud while skate wheels stay at game.y + 56 (or + 30 crouched).
+// 16-col sprite grid with rounded Precure-inspired chibi anatomy: a large head,
+// oversized two-tone eyes, tiny nose/mouth, tapered torso, and slim limbs.
+// Keep the heroine and costume original: twin buns, jacket, crop top, skirt, and skates.
+// Top 2 rows sit above game.y so the buns stand proud while wheels stay at game.y + 56 (or + 30 crouched).
 const HEAD = [
   '..dHHh....hHHd..',
   '.dHhHHd..dHHhHd.',
   '..dTTdHHHHdTTd..',
   '.hHdHhHHHHhHdHh.',
   '.HhdHHSSSSSHhdH.',
-  'hH.HhSSEeSSEeHH.',
-  'Hh.HHSSmSSSmSHh.',
-  'H..dHhSSSSSLSSHH',
+  'hH.HhSEEeSSEEeHH',
+  'Hh.HHSEeWSEeWHh.',
+  'H..dHhSSSmSSmSHH',
   'h..HhH.SSSSS.HhH',
   'd..hH........Hh.',
 ];
@@ -979,9 +981,10 @@ const spriteRows: Record<Pose, string[]> = {
     '.SdTTdHHHHdTTdS.',
     '.ShHdHhHHHHhHdS.',
     '.SHhdHHSSSSSHhS.',
-    'hH.HhSSEeSSEeHH.',
-    'Hh.HHSSmSSSmSHh.',
-    'H..dHhSSSSSLSSHH',
+    'hH.HhSEEeSSEEeHH',
+    'Hh.HHSEeWSEeWHh.',
+    'H..dHhSSSmSSmSHH',
+    'h..HhHSSSSSLSSHH',
     'h..HhH.SSSSS.HhH',
     '...Hh.JTTTJ.JHh.',
     '...H..JTTTJJ..h.',
@@ -1079,8 +1082,26 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
   const centerX = screenX(game.x, game.camera);
   const left = centerX - 25;
   const bob = running && Math.floor(now / 110) % 2 ? P : 0;
-  const top = game.y - 2 * P + (pose === 'roll' ? P : bob);
   const rows = spriteRows[pose];
+  const headRows = pose === 'roll' ? 0 : 10;
+  const visualHeight = headRows * P * 1.16 + (rows.length - headRows) * P * (pose === 'roll' ? 1 : .9);
+  const top = pose === 'roll'
+    ? game.y - 2 * P + P
+    : game.y + PLAYER_HEIGHT - visualHeight + bob;
+  const rowGeometry = (row: number) => {
+    const head = row < headRows;
+    const scaleX = pose === 'roll' ? 1 : head ? 1.12 : .92;
+    const scaleY = pose === 'roll' ? 1 : head ? 1.16 : .9;
+    const rowTop = head
+      ? top + row * P * 1.16
+      : top + headRows * P * 1.16 + (row - headRows) * P * .9;
+    return {
+      left: centerX - (16 * P * scaleX) / 2,
+      top: rowTop,
+      width: P * scaleX,
+      height: P * scaleY,
+    };
+  };
   ctx.save();
   if (game.vx < -.1) {
     ctx.translate(centerX * 2, 0);
@@ -1092,53 +1113,56 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
   const at = (r: number, c: number) => (rows[r] && spriteColors[rows[r][c]] ? rows[r][c] : '.');
   for (let row = 0; row < rows.length; row += 1) {
     const line = rows[row];
+    const geometry = rowGeometry(row);
+    const halfWidth = geometry.width / 2;
+    const halfHeight = geometry.height / 2;
     for (let col = 0; col < line.length; col += 1) {
       const ch = line[col];
       const color = spriteColors[ch];
       if (!color) continue;
-      const px = left + col * P, py = top + row * P;
-      block(ctx, px, py, P, P, color);
+      const px = geometry.left + col * geometry.width, py = geometry.top;
+      block(ctx, px, py, geometry.width, geometry.height, color);
       const up = at(row - 1, col), dn = at(row + 1, col), lf = at(row, col - 1), rt = at(row, col + 1);
       const rim = rimColors[ch] ?? '#3a2547';
-      if (dn === '.') fb(ctx, px, py + F, P, F, rim);
-      if (rt === '.') fb(ctx, px + F, py, F, P, shadeOf(color));
-      if (up === '.' && ch !== 'E') fb(ctx, px, py, F, F, lightOf(color));
+      if (dn === '.') fb(ctx, px, py + halfHeight, geometry.width, halfHeight, rim);
+      if (rt === '.') fb(ctx, px + halfWidth, py, halfWidth, geometry.height, shadeOf(color));
+      if (up === '.' && ch !== 'E') fb(ctx, px, py, halfWidth, halfHeight, lightOf(color));
       if (ch === 'H') {
-        fb(ctx, px + ((row + col) % 2) * F, py + F, F, F, (row + col) % 3 ? '#d89a3e' : '#ffe08a');
-        if ((row + col) % 4 === 0) fb(ctx, px + F, py, F, F, '#fff0ad');
-      } else if (ch === 'h') fb(ctx, px, py, F, F, '#fffbe0');
+        fb(ctx, px + ((row + col) % 2) * halfWidth, py + halfHeight, halfWidth, halfHeight, (row + col) % 3 ? '#d89a3e' : '#ffe08a');
+        if ((row + col) % 4 === 0) fb(ctx, px + halfWidth, py, halfWidth, halfHeight, '#fff0ad');
+      } else if (ch === 'h') fb(ctx, px, py, halfWidth, halfHeight, '#fffbe0');
       else if (ch === 'T') {
-        if ((row + col) % 3 === 0) fb(ctx, px + F, py + F, F, F, '#ff94cc');
-        if (row % 2 === 0 && col % 3 === 0) fb(ctx, px, py, F, F, '#ffb2da');
+        if ((row + col) % 3 === 0) fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#ff94cc');
+        if (row % 2 === 0 && col % 3 === 0) fb(ctx, px, py, halfWidth, halfHeight, '#ffb2da');
       } else if (ch === 'J') {
-        fb(ctx, px + F, py + F, F, F, '#8060b4');
-        if (row % 2 === 0) fb(ctx, px, py, F, F, '#dbc1ff');
-        if (row % 3 === 0 && col % 2 === 0) fb(ctx, px + F, py, F, F, '#c9a8ff');
+        fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#8060b4');
+        if (row % 2 === 0) fb(ctx, px, py, halfWidth, halfHeight, '#dbc1ff');
+        if (row % 3 === 0 && col % 2 === 0) fb(ctx, px + halfWidth, py, halfWidth, halfHeight, '#c9a8ff');
       } else if (ch === 'A') {
-        fb(ctx, px, py, P, F, '#fff4fc');
-        fb(ctx, px + F, py + F, F, F, '#ff52a8');
+        fb(ctx, px, py, geometry.width, halfHeight, '#fff4fc');
+        fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#ff52a8');
       } else if (ch === 'B') {
-        fb(ctx, px, py + F, P, F, '#241b31');
-        if (col % 2 === 0) fb(ctx, px, py, F, F, '#867483');
+        fb(ctx, px, py + halfHeight, geometry.width, halfHeight, '#241b31');
+        if (col % 2 === 0) fb(ctx, px, py, halfWidth, halfHeight, '#867483');
       } else if (ch === 'b') {
-        fb(ctx, px, py, P, P, '#fff1a1');
-        fb(ctx, px + F, py + F, F, F, '#e1a942');
+        fb(ctx, px, py, geometry.width, geometry.height, '#fff1a1');
+        fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#e1a942');
       } else if (ch === 'K') {
-        fb(ctx, px + F, py + F, F, F, '#ff7ec4');
-        if ((row + col) % 2 === 0) fb(ctx, px, py, F, F, '#ffe6f4');
-        if (col % 3 === 0) fb(ctx, px + F, py, F, F, '#ffa8d4');
-      } else if (ch === 'k') fb(ctx, px, py + F, P, F, '#c92e7d');
+        fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#ff7ec4');
+        if ((row + col) % 2 === 0) fb(ctx, px, py, halfWidth, halfHeight, '#ffe6f4');
+        if (col % 3 === 0) fb(ctx, px + halfWidth, py, halfWidth, halfHeight, '#ffa8d4');
+      } else if (ch === 'k') fb(ctx, px, py + halfHeight, geometry.width, halfHeight, '#c92e7d');
       else if (ch === 'P') {
-        fb(ctx, px, py + F, P, F, '#e7cfe1');
-        if (col % 2) fb(ctx, px + F, py, F, F, '#ffb8df');
-        if (col % 3 === 0) fb(ctx, px, py, F, F, '#fffafd');
+        fb(ctx, px, py + halfHeight, geometry.width, halfHeight, '#e7cfe1');
+        if (col % 2) fb(ctx, px + halfWidth, py, halfWidth, halfHeight, '#ffb8df');
+        if (col % 3 === 0) fb(ctx, px, py, halfWidth, halfHeight, '#fffafd');
       }
-      else if (ch === 'E') { fb(ctx, px, py, F, F, '#fffbf2'); }
-      else if (ch === 'e') fb(ctx, px, py + F, P, F, '#3a9fc0');
-      else if (ch === 'S' && lf === 'E') fb(ctx, px, py + F, F, F, '#f2a0a6');
-      else if (ch === 'O') fb(ctx, px + F, py, F, F, '#6a4a7a');
-      else if (ch === 'G') { fb(ctx, px, py, F, F, '#c8ffec'); fb(ctx, px + F, py + F, F, F, '#2f9e80'); }
-      else if (ch === 'Y') fb(ctx, px + F, py + F, F, F, '#fff6c0');
+      else if (ch === 'E') fb(ctx, px, py, halfWidth, halfHeight, '#fffbf2');
+      else if (ch === 'e') fb(ctx, px, py + halfHeight, geometry.width, halfHeight, '#3a9fc0');
+      else if (ch === 'S' && lf === 'E') fb(ctx, px, py + halfHeight, halfWidth, halfHeight, '#f2a0a6');
+      else if (ch === 'O') fb(ctx, px + halfWidth, py, halfWidth, halfHeight, '#6a4a7a');
+      else if (ch === 'G') { fb(ctx, px, py, halfWidth, halfHeight, '#c8ffec'); fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#2f9e80'); }
+      else if (ch === 'Y') fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#fff6c0');
     }
   }
   const spin = Math.floor(now / 80) % 2 === 0;
@@ -1146,8 +1170,9 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
     // Wheel hubs flicker to sell the rolling skates.
     for (let row = 0; row < rows.length; row += 1) {
       const line = rows[row];
+      const geometry = rowGeometry(row);
       for (let col = 0; col < line.length; col += 1) {
-        if (line[col] === 'G') block(ctx, left + col * P, top + row * P, P, P, '#fff4ea');
+        if (line[col] === 'G') block(ctx, geometry.left + col * geometry.width, geometry.top, geometry.width, geometry.height, '#fff4ea');
       }
     }
   }

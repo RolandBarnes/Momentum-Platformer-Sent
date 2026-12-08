@@ -15,11 +15,11 @@ Call the nine progression entries stages, not levels. Their exact names, in orde
 
 **How to apply:** Keep these exact stage names and order, settings, and Sonic Battle 32-bit pixel UI when refining art or gameplay. Refer to the conversation's named works as inspiration, not sources of copied assets or layouts.
 
-The main character should be an original gyaru wearing roller skates with Sailor Moon–style blonde space buns (odango) and twin tails. Outfit direction: crop top, mini skirt, chunky belt, bracelets, and a jacket, with fashion inspiration from Mean Girls (2004) and Megan from But I'm a Cheerleader.
+The main character should be an original gyaru wearing roller skates with Sailor Moon–style blonde space buns (odango) and twin tails. Outfit direction: crop top, mini skirt, chunky belt, bracelets, and a jacket, with fashion inspiration from Mean Girls (2004) and Megan from But I'm a Cheerleader. Her anatomy should use broad GBA/DS Precure-game sprite cues: rounded chibi head, oversized expressive eyes, compact tapered torso, and slender limbs.
 
-**Why:** The user refined the heroine into a gyaru skater with space buns and specified this crop-top, mini-skirt, belt, bracelet, and jacket outfit.
+**Why:** The user refined the heroine into a gyaru skater with space buns, specified the outfit, and asked for anatomy inspired by Precure handheld game sprites.
 
-**How to apply:** Preserve gyaru streetwear, blonde twin space buns with hair ties, visible skates, a crop top, mini skirt, chunky belt, bracelets, and jacket across poses. Treat the named characters and films as broad inspiration, not exact character designs.
+**How to apply:** Preserve gyaru streetwear, blonde twin space buns with hair ties, visible skates, a crop top, mini skirt, chunky belt, bracelets, and jacket across poses. Use rounded chibi proportions, large expressive eyes, and slender limbs while keeping the character original; treat named characters and games as broad inspiration, not exact designs.
 
 “Rolling” means holding Down to crouch and carry momentum, with slope-driven physics reminiscent of Sonic Advance, not a spinball or repeated boost. Stages should have widely spaced vertical routes where upper routes are harder to reach, require uphill slope jumps, and skip main-route sections to make the route to the goal shorter; spikes/springs appear only on flat land. Collectibles are Star Parcels (start with 3 lives, earn a 1UP by holding 100 at once and spend those 100, hitting a hazard drops 5 and loses all held parcels), stages include Sonic Advance 3–style grind rails with Sonic Rush–style button tricks, and Boost Mode requires maintaining its speed threshold for a timed charge. More Star Parcels lower the speed threshold and shorten the charge time.
 

@@ -927,27 +927,27 @@ const HEAD = [
   '..dbbdHHHHdbbd..',
   '.hHdHhHHHHhHdHh.',
   '.HhdHHSSSSSHhdH.',
-  'hH.HhSEEeSSEEeHH',
-  'Hh.HHSEeWSEeWHh.',
+  'hH.HhSEWSSEWSHH.',
+  'Hh.HHSEWSSEWSHh.',
   'H..dHhSSSmSSmSHH',
   'h..HhH.SSSSS.HhH',
   'd..hH........Hh.',
 ];
-// Original genie-skater look: gold shell top and headpiece, bare midriff,
-// blue draped hip panels, gold jewelry, blonde hair, and knee-high socks.
+// Original genie-skater look: pink shell top, gold headpiece, bare midriff,
+// blue draped hip panels, white leg warmers, blonde hair, and skates.
 const spriteRows: Record<Pose, string[]> = {
   stand: [
     ...HEAD,
     '.JJCCCCCCCCJJ...',
-    '.JCCXXSSXXCCJ...',
-    '..AJccXSSXccJA..',
+    '.JCCCXXSSXXCCCJ.',
+    '..AJCCXSSXCCJA..',
     '...JccSSccJ.....',
     '.JSSSSSSJ.......',
     '...uUUbBUUu.....',
     '...UUUUUUUU.....',
     '...uUUbBUUu.....',
     '....JJ...JJ.....',
-    '...bbPP.PPbb....',
+    '...VVPP.PPVV....',
     '....PP...PP.....',
     '...OGOG.OGOG....',
   ],
@@ -960,11 +960,11 @@ const spriteRows: Record<Pose, string[]> = {
     '....J.CCCc..J...',
     '...JSSSSSSJ.....',
     '...uUUbBUUu.....',
-    '...UUUUUUUU.....',
-    '...uUUbBUUu.....',
+    '..uUUbBUUu......',
+    '.uUUbBUUu.......',
     '.....JJ..JJ.....',
     '...JJ......JJ...',
-    '.bbPP....PPbb...',
+    '.VVPP....PPVV...',
     'OGOG.....OGOG...',
   ],
   runB: [
@@ -975,11 +975,11 @@ const spriteRows: Record<Pose, string[]> = {
     '..L.cCCc..LL....',
     '...JSSSSSSJ.....',
     '...uUUbBUUu.....',
-    '...UUUUUUUU.....',
-    '...uUUbBUUu.....',
+    '....uUUbBUUu....',
+    '.....uUUbBUUu...',
     '.....JJ..JJ.....',
     '....JJ......JJ..',
-    '...bbPP....PPbb.',
+    '...VVPP....PPVV.',
     '..OGOG...OGOG...',
   ],
   jump: [
@@ -988,8 +988,8 @@ const spriteRows: Record<Pose, string[]> = {
     '.SdbbdHHHHdbbdS.',
     '.ShHdHhHHHHhHdS.',
     '.SHhdHHSSSSSHhS.',
-    'hH.HhSEEeSSEEeHH',
-    'Hh.HHSEeWSEeWHh.',
+    'hH.HhSEWSSEWSHH.',
+    'Hh.HHSEWSSEWSHh.',
     'H..dHhSSSmSSmSHH',
     'h..HhHSSSSSLSSHH',
     'h..HhH.SSSSS.HhH',
@@ -1002,7 +1002,7 @@ const spriteRows: Record<Pose, string[]> = {
     '.....UUUUUU.....',
     '.....UUbBUU.....',
     '....JJ.....JJ...',
-    '...bPP...PPb....',
+    '...VPP...PPV....',
     '.....PP..PP.....',
     '.....OGOG..OGOG.',
   ],
@@ -1038,7 +1038,7 @@ const spriteRows: Record<Pose, string[]> = {
     '....UUUUUUUU....',
     '...uUUbBUUu.....',
     '...JJJ.......JJJ',
-    '..bbPP....PPbb..',
+    '..VVPP....PPVV..',
     '...PP....PP.....',
     '....OGOG.OGOG...',
     '................',
@@ -1051,7 +1051,7 @@ const spriteColors: Record<string, string> = {
   m: '#f47a9a', L: '#d9466e', T: '#ed398d', t: '#bd2868', W: '#fff9fc',
   J: '#e7a084', A: '#ffc6e7', B: '#242128', b: '#ffe15c',
   C: '#f33d9b', c: '#b92470', X: '#ff9bd1', U: '#2b76c8', u: '#17447e',
-  P: '#274b86', O: '#592c54', G: '#7ceef5',
+  P: '#fff4fa', V: '#ef5a9e', O: '#592c54', G: '#7ceef5',
 };
 
 let bustSpringOffset = 0;
@@ -1135,7 +1135,7 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
     const head = row < headRows;
     const upperBody = row >= headRows && row < headRows + upperBodyRows;
     const chest = upperBody && row < headRows + 4;
-    const scaleX = pose === 'roll' ? 1 : head ? .86 : chest ? .9 : .82;
+    const scaleX = pose === 'roll' ? 1 : head ? .86 : chest ? 1.02 : .82;
     const isSkate = pose !== 'roll' && row === skateRow;
     const scaleY = row < hairRows ? hairScaleY
       : head ? faceScaleY

@@ -1053,14 +1053,6 @@ const spriteColors: Record<string, string> = {
   X: '#f34f98', P: '#274b86', O: '#592c54', G: '#7ceef5',
 };
 
-const rimColors: Record<string, string> = {
-  H: '#9c5d38', h: '#c98e3a', d: '#78372d', S: '#bd7560', T: '#a82268', t: '#75184a',
-  J: '#bd7560', A: '#bd6999', B: '#111015', b: '#b98628',
-  C: '#a95a16', c: '#713914', U: '#17447e', u: '#0d2b59',
-  X: '#9f235d', P: '#102b55', O: '#261229', G: '#2a8fa8', W: '#d4b8cc',
-  m: '#c4546e', L: '#9a2e4e',
-};
-
 let bustSpringOffset = 0;
 let bustSpringVelocity = 0;
 let bustSpringTime = 0;
@@ -1170,16 +1162,10 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
     ctx.translate(centerX * 2, 0);
     ctx.scale(-1, 1);
   }
-  // 64-bit-era sprite pass: finer pixel clusters, layered palette ramps,
-  // quarter-pixel highlights, and material-specific detail on each costume layer.
-  const at = (r: number, c: number) => (rows[r] && spriteColors[rows[r][c]] ? rows[r][c] : '.');
+  // 32-bit-era pass: crisp full-pixel clusters and distinct gold, skin, and blue ramps.
   for (let row = 0; row < rows.length; row += 1) {
     const line = rows[row];
     const geometry = rowGeometry(row);
-    const halfWidth = geometry.width / 2;
-    const halfHeight = geometry.height / 2;
-    const quarterWidth = geometry.width / 4;
-    const quarterHeight = geometry.height / 4;
     for (let col = 0; col < line.length; col += 1) {
       const ch = line[col];
       const color = spriteColors[ch];
@@ -1190,82 +1176,17 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
       const lastBustRow = pose === 'trick' ? 10 : 12;
       if (row >= firstBustRow && row <= lastBustRow && col >= 4 && col <= 11
         && (ch === 'C' || ch === 'c' || ch === 'S') && Math.abs(bustBounce) > F) {
-        // Spring-driven gold fabric and neckline pixels move without affecting the hitbox.
-        fb(ctx, px, py + bustBounce, geometry.width, geometry.height, color);
+        // Full-pixel spring motion keeps the gold top crisp and legible.
+        block(ctx, px, py + bustBounce, geometry.width, geometry.height, color);
       }
-      const up = at(row - 1, col), dn = at(row + 1, col), lf = at(row, col - 1), rt = at(row, col + 1);
-      const rim = rimColors[ch] ?? '#3a2547';
-      if (dn === '.') fb(ctx, px, py + halfHeight, geometry.width, halfHeight, rim);
-      if (rt === '.') fb(ctx, px + halfWidth, py, halfWidth, geometry.height, shadeOf(color));
-      if (up === '.' && ch !== 'E') fb(ctx, px, py, halfWidth, halfHeight, lightOf(color));
-      if (ch === 'H') {
-        fb(ctx, px + ((row + col) % 2) * halfWidth, py + halfHeight, halfWidth, halfHeight, (row + col) % 3 ? '#d89a3e' : '#ffe08a');
-        if ((row + col) % 4 === 0) fb(ctx, px + halfWidth, py, halfWidth, halfHeight, '#fff0ad');
-        if ((row * 3 + col) % 5 === 0) fb(ctx, px + quarterWidth, py + quarterHeight, quarterWidth * 2, quarterHeight, '#fff7ce');
-      } else if (ch === 'd') {
-        fb(ctx, px + quarterWidth, py + quarterHeight, quarterWidth * 2, quarterHeight, '#ff9b74');
-        if ((row + col) % 2 === 0) fb(ctx, px + quarterWidth, py + halfHeight, quarterWidth, quarterHeight, '#b64236');
-      } else if (ch === 'h') fb(ctx, px, py, halfWidth, halfHeight, '#fffbe0');
-      else if (ch === 'T') {
-        if ((row + col) % 3 === 0) fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#ff94cc');
-        if (row % 2 === 0 && col % 3 === 0) fb(ctx, px, py, halfWidth, halfHeight, '#ffb2da');
-        if ((row + col) % 4 === 0) fb(ctx, px + quarterWidth, py + quarterHeight, quarterWidth * 2, quarterHeight, '#fff0f7');
-      } else if (ch === 'J') {
-        fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#d98874');
-        if (row % 2 === 0) fb(ctx, px, py, halfWidth, halfHeight, '#ffd0ad');
-        if (row % 3 === 0 && col % 2 === 0) fb(ctx, px + halfWidth, py, halfWidth, halfHeight, '#efa58b');
-      } else if (ch === 'A') {
-        fb(ctx, px, py, geometry.width, halfHeight, '#fff4fc');
-        fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#ff52a8');
-      } else if (ch === 'B') {
-        fb(ctx, px, py + halfHeight, geometry.width, halfHeight, '#17151b');
-        if (col % 2 === 0) fb(ctx, px, py, halfWidth, halfHeight, '#554c56');
-        if ((row === 14 || (pose === 'roll' && row === 8)) && (col === 5 || col === 10)) {
-          fb(ctx, px + halfWidth, py, halfWidth, halfHeight, '#f7cf65');
-        }
-      } else if (ch === 'b') {
-        fb(ctx, px, py, geometry.width, geometry.height, '#fff1a1');
-        fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#e1a942');
-      } else if (ch === 'C') {
-        fb(ctx, px, py, halfWidth, halfHeight, '#fff1a1');
-        if ((row + col) % 2 === 0) fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#ffe16b');
-      } else if (ch === 'c') {
-        fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#a95a16');
-      } else if (ch === 'U') {
-        fb(ctx, px, py, halfWidth, halfHeight, '#78baff');
-        if ((row + col) % 2 === 0) fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#1c579e');
-      } else if (ch === 'u') {
-        fb(ctx, px, py + halfHeight, geometry.width, halfHeight, '#0d2b59');
-      } else if (ch === 'X') {
-        fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#ff9ac8');
-        if ((row + col) % 2 === 0) fb(ctx, px, py, halfWidth, halfHeight, '#ffd3e8');
-      }
-      else if (ch === 'P') {
-        fb(ctx, px, py + halfHeight, geometry.width, halfHeight, '#e7cfe1');
-        if (col % 2) fb(ctx, px + halfWidth, py, halfWidth, halfHeight, '#ffb8df');
-        if (col % 3 === 0) fb(ctx, px, py, halfWidth, halfHeight, '#fffafd');
-        if ((row + col) % 3 === 0) fb(ctx, px + quarterWidth, py + halfHeight, quarterWidth * 2, quarterHeight, '#fff5fc');
-      }
-      else if (ch === 'E') fb(ctx, px, py, halfWidth, halfHeight, '#fffbf2');
-      else if (ch === 'e') fb(ctx, px, py + halfHeight, geometry.width, halfHeight, '#3a9fc0');
-      else if (ch === 'S' && lf === 'E') fb(ctx, px, py + halfHeight, halfWidth, halfHeight, '#f2a0a6');
-      else if (ch === 'O') {
-        fb(ctx, px + halfWidth, py, halfWidth, halfHeight, '#9a3c73');
-        if ((row + col) % 2 === 0) fb(ctx, px + quarterWidth, py + quarterHeight, quarterWidth * 2, quarterHeight, '#f58ab8');
-      }
-      else if (ch === 'G') { fb(ctx, px, py, halfWidth, halfHeight, '#c8ffec'); fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#2f9e80'); }
-      else if (ch === 'Y') fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#fff6c0');
     }
   }
   if (pose !== 'roll') {
     const bustRow = pose === 'trick' ? 9 : 11;
     const bustTop = rowGeometry(bustRow).top + P * .4 + bustBounce;
     const cupOffset = P * 1.55;
-    ctx.save();
-    ctx.globalAlpha = .9;
-    fb(ctx, centerX - cupOffset - F, bustTop, 2 * F, F, '#fff1a1');
-    fb(ctx, centerX + cupOffset - F, bustTop, 2 * F, F, '#fff1a1');
-    ctx.restore();
+    block(ctx, centerX - cupOffset - P / 2, bustTop, P, P, '#fff1a1');
+    block(ctx, centerX + cupOffset - P / 2, bustTop, P, P, '#fff1a1');
   }
   const spin = Math.floor(now / 80) % 2 === 0;
   if ((running || pose === 'roll') && spin) {

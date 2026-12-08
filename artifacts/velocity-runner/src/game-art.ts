@@ -1088,29 +1088,37 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
   const left = centerX - 25;
   const bob = running && Math.floor(now / 110) % 2 ? P : 0;
   const rows = spriteRows[pose];
-  const headRows = pose === 'roll' ? 0 : 10;
-  const hairRows = pose === 'roll' ? 0 : 4;
+  let visibleRows = rows.length;
+  while (visibleRows > 0 && ![...rows[visibleRows - 1]].some(ch => spriteColors[ch])) visibleRows -= 1;
+  const headRows = pose === 'roll' ? 0 : pose === 'trick' ? 8 : 10;
+  const hairRows = pose === 'roll' ? 0 : pose === 'trick' ? 3 : 4;
   const upperBodyRows = pose === 'roll' ? 0 : 6;
-  const hairScaleY = pose === 'roll' ? 1 : .95;
-  const faceScaleY = pose === 'roll' ? 1 : 1.3;
-  const upperBodyScaleY = pose === 'roll' ? 1 : 1.25;
-  const legScaleY = pose === 'roll' ? 1 : 1.1;
+  const hairScaleY = pose === 'roll' ? 1 : .8;
+  const faceScaleY = pose === 'roll' ? 1 : .85;
+  const upperBodyScaleY = pose === 'roll' ? 1 : .92;
+  const legScaleY = pose === 'roll' ? 1 : pose === 'trick' ? 4 : 2.8;
+  const skateScaleY = pose === 'roll' ? 1 : 2.4;
   const faceRows = headRows - hairRows;
-  const legRows = rows.length - headRows - upperBodyRows;
+  const legRows = Math.max(0, visibleRows - headRows - upperBodyRows);
+  const longLegRows = pose === 'roll' ? legRows : Math.max(0, legRows - 1);
+  const skateRow = visibleRows - 1;
   const visualHeight = hairRows * P * hairScaleY
     + faceRows * P * faceScaleY
     + upperBodyRows * P * upperBodyScaleY
-    + legRows * P * legScaleY;
+    + (pose === 'roll'
+      ? legRows * P * legScaleY
+      : longLegRows * P * legScaleY + P * skateScaleY);
   const top = pose === 'roll'
     ? game.y - 2 * P + P
     : game.y + PLAYER_HEIGHT - visualHeight + bob;
   const rowGeometry = (row: number) => {
     const head = row < headRows;
-    const scaleX = pose === 'roll' ? 1 : head ? 1 : .92;
+    const scaleX = pose === 'roll' ? 1 : head ? .86 : .82;
     const upperBody = row >= headRows && row < headRows + upperBodyRows;
+    const isSkate = pose !== 'roll' && row === skateRow;
     const scaleY = row < hairRows ? hairScaleY
       : head ? faceScaleY
-        : upperBody ? upperBodyScaleY : legScaleY;
+        : upperBody ? upperBodyScaleY : isSkate ? skateScaleY : legScaleY;
     const faceTop = top + hairRows * P * hairScaleY;
     const bodyTop = faceTop + faceRows * P * faceScaleY;
     const legTop = bodyTop + upperBodyRows * P * upperBodyScaleY;
@@ -1120,7 +1128,9 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
         ? faceTop + (row - hairRows) * P * faceScaleY
         : upperBody
           ? bodyTop + (row - headRows) * P * upperBodyScaleY
-          : legTop + (row - headRows - upperBodyRows) * P * legScaleY;
+          : isSkate
+            ? legTop + longLegRows * P * legScaleY
+            : legTop + (row - headRows - upperBodyRows) * P * legScaleY;
     return {
       left: centerX - (16 * P * scaleX) / 2,
       top: rowTop,
@@ -1133,15 +1143,16 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
     ctx.translate(centerX * 2, 0);
     ctx.scale(-1, 1);
   }
-  // 32-bit-era sprite pass: layered palette ramps, hard silhouette rims,
-  // half-pixel highlights, and material-specific dither for hair, skin, cloth,
-  // belt metal, jewelry, stockings, and skate hardware.
+  // 64-bit-era sprite pass: finer pixel clusters, layered palette ramps,
+  // quarter-pixel highlights, and material-specific detail on each costume layer.
   const at = (r: number, c: number) => (rows[r] && spriteColors[rows[r][c]] ? rows[r][c] : '.');
   for (let row = 0; row < rows.length; row += 1) {
     const line = rows[row];
     const geometry = rowGeometry(row);
     const halfWidth = geometry.width / 2;
     const halfHeight = geometry.height / 2;
+    const quarterWidth = geometry.width / 4;
+    const quarterHeight = geometry.height / 4;
     for (let col = 0; col < line.length; col += 1) {
       const ch = line[col];
       const color = spriteColors[ch];
@@ -1156,10 +1167,15 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
       if (ch === 'H') {
         fb(ctx, px + ((row + col) % 2) * halfWidth, py + halfHeight, halfWidth, halfHeight, (row + col) % 3 ? '#d89a3e' : '#ffe08a');
         if ((row + col) % 4 === 0) fb(ctx, px + halfWidth, py, halfWidth, halfHeight, '#fff0ad');
+        if ((row * 3 + col) % 5 === 0) fb(ctx, px + quarterWidth, py + quarterHeight, quarterWidth * 2, quarterHeight, '#fff7ce');
+      } else if (ch === 'd') {
+        fb(ctx, px + quarterWidth, py + quarterHeight, quarterWidth * 2, quarterHeight, '#ff9b74');
+        if ((row + col) % 2 === 0) fb(ctx, px + quarterWidth, py + halfHeight, quarterWidth, quarterHeight, '#b64236');
       } else if (ch === 'h') fb(ctx, px, py, halfWidth, halfHeight, '#fffbe0');
       else if (ch === 'T') {
         if ((row + col) % 3 === 0) fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#ff94cc');
         if (row % 2 === 0 && col % 3 === 0) fb(ctx, px, py, halfWidth, halfHeight, '#ffb2da');
+        if ((row + col) % 4 === 0) fb(ctx, px + quarterWidth, py + quarterHeight, quarterWidth * 2, quarterHeight, '#fff0f7');
       } else if (ch === 'J') {
         fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#d98874');
         if (row % 2 === 0) fb(ctx, px, py, halfWidth, halfHeight, '#ffd0ad');
@@ -1190,11 +1206,15 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
         fb(ctx, px, py + halfHeight, geometry.width, halfHeight, '#e7cfe1');
         if (col % 2) fb(ctx, px + halfWidth, py, halfWidth, halfHeight, '#ffb8df');
         if (col % 3 === 0) fb(ctx, px, py, halfWidth, halfHeight, '#fffafd');
+        if ((row + col) % 3 === 0) fb(ctx, px + quarterWidth, py + halfHeight, quarterWidth * 2, quarterHeight, '#fff5fc');
       }
       else if (ch === 'E') fb(ctx, px, py, halfWidth, halfHeight, '#fffbf2');
       else if (ch === 'e') fb(ctx, px, py + halfHeight, geometry.width, halfHeight, '#3a9fc0');
       else if (ch === 'S' && lf === 'E') fb(ctx, px, py + halfHeight, halfWidth, halfHeight, '#f2a0a6');
-      else if (ch === 'O') fb(ctx, px + halfWidth, py, halfWidth, halfHeight, '#6a4a7a');
+      else if (ch === 'O') {
+        fb(ctx, px + halfWidth, py, halfWidth, halfHeight, '#9a3c73');
+        if ((row + col) % 2 === 0) fb(ctx, px + quarterWidth, py + quarterHeight, quarterWidth * 2, quarterHeight, '#f58ab8');
+      }
       else if (ch === 'G') { fb(ctx, px, py, halfWidth, halfHeight, '#c8ffec'); fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#2f9e80'); }
       else if (ch === 'Y') fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#fff6c0');
     }

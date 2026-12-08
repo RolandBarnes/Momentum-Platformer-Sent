@@ -622,7 +622,7 @@ function buildLevel(seed: LevelSeed, number: number): LevelDefinition {
 
 export const LEVELS = levelSeeds.map((seed, index) => buildLevel(seed, index + 1));
 export const PLAYER_WIDTH = 34;
-export const PLAYER_HEIGHT = 72;
+export const PLAYER_HEIGHT = 84;
 export const ROLL_HEIGHT = 30;
 export const STARTING_LIVES = 3;
 export const PARCELS_PER_LIFE = 100;

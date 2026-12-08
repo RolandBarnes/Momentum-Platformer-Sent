@@ -919,7 +919,7 @@ function drawParticles(ctx: CanvasRenderingContext2D, game: GameState) {
 type Pose = 'stand' | 'runA' | 'runB' | 'jump' | 'roll' | 'trick';
 // 16-col sprite grid with a smaller head, compact waist, separated long limbs,
 // a flared skirt, tall skate boots, and expressive eyes, following the supplied fighter-sprite reference.
-// Keep the heroine and costume original: twin buns, jacket, crop top, skirt, and skates.
+// Keep the heroine and costume original: blonde/red-accented hair, pink tank, polka-dot skirt, and skates.
 // Keep feet aligned to the standing/crouching hitbox baseline while the face and body use distinct vertical scales.
 const HEAD = [
   '..dHHh....hHHd..',
@@ -933,8 +933,8 @@ const HEAD = [
   'h..HhH.SSSSS.HhH',
   'd..hH........Hh.',
 ];
-// Original gyaru skater outfit: cropped pink top, pleated mini skirt, chunky belt,
-// wrist bracelets, and an open jacket, with blonde twin space buns and twin tails.
+// Original gyaru skater outfit: bright pink sleeveless tank, black polka-dot mini skirt,
+// chunky belt, and wrist bracelets, with blonde twin space buns and red hair highlights.
 const spriteRows: Record<Pose, string[]> = {
   stand: [
     ...HEAD,
@@ -1043,16 +1043,16 @@ const spriteRows: Record<Pose, string[]> = {
 };
 
 const spriteColors: Record<string, string> = {
-  H: '#f5c762', h: '#fff4b5', d: '#9c5d38', S: '#f2b394', E: '#2a1d3d', e: '#7fe3ef',
-  m: '#f47a9a', L: '#d9466e', T: '#ff52a8', t: '#c92e7d', W: '#fff9fc',
-  J: '#ad82dc', A: '#ffc6e7', B: '#46334c', b: '#ffe15c',
-  K: '#ffb8df', k: '#ff52a8', P: '#ffeef8', O: '#592c54', G: '#7ceef5',
+  H: '#f5c762', h: '#fff4b5', d: '#d45b3f', S: '#f2b394', E: '#2a1d3d', e: '#7fe3ef',
+  m: '#f47a9a', L: '#d9466e', T: '#ed398d', t: '#bd2868', W: '#fff9fc',
+  J: '#e7a084', A: '#ffc6e7', B: '#242128', b: '#ffe15c',
+  K: '#24242b', k: '#111218', P: '#ffeef8', O: '#592c54', G: '#7ceef5',
 };
 
 const rimColors: Record<string, string> = {
-  H: '#9c5d38', h: '#c98e3a', d: '#5e2e22', S: '#bd7560', T: '#a82268', t: '#75184a',
-  J: '#624b8a', A: '#bd6999', B: '#211b2e', b: '#b98628',
-  K: '#b8508c', k: '#8f1f5c', P: '#c978ad', O: '#261229', G: '#2a8fa8', W: '#d4b8cc',
+  H: '#9c5d38', h: '#c98e3a', d: '#78372d', S: '#bd7560', T: '#a82268', t: '#75184a',
+  J: '#bd7560', A: '#bd6999', B: '#111015', b: '#b98628',
+  K: '#41414b', k: '#08090e', P: '#c978ad', O: '#261229', G: '#2a8fa8', W: '#d4b8cc',
   m: '#c4546e', L: '#9a2e4e',
 };
 
@@ -1161,23 +1161,24 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
         if ((row + col) % 3 === 0) fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#ff94cc');
         if (row % 2 === 0 && col % 3 === 0) fb(ctx, px, py, halfWidth, halfHeight, '#ffb2da');
       } else if (ch === 'J') {
-        fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#8060b4');
-        if (row % 2 === 0) fb(ctx, px, py, halfWidth, halfHeight, '#dbc1ff');
-        if (row % 3 === 0 && col % 2 === 0) fb(ctx, px + halfWidth, py, halfWidth, halfHeight, '#c9a8ff');
+        fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#d98874');
+        if (row % 2 === 0) fb(ctx, px, py, halfWidth, halfHeight, '#ffd0ad');
+        if (row % 3 === 0 && col % 2 === 0) fb(ctx, px + halfWidth, py, halfWidth, halfHeight, '#efa58b');
       } else if (ch === 'A') {
         fb(ctx, px, py, geometry.width, halfHeight, '#fff4fc');
         fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#ff52a8');
       } else if (ch === 'B') {
-        fb(ctx, px, py + halfHeight, geometry.width, halfHeight, '#241b31');
-        if (col % 2 === 0) fb(ctx, px, py, halfWidth, halfHeight, '#867483');
+        fb(ctx, px, py + halfHeight, geometry.width, halfHeight, '#17151b');
+        if (col % 2 === 0) fb(ctx, px, py, halfWidth, halfHeight, '#554c56');
       } else if (ch === 'b') {
         fb(ctx, px, py, geometry.width, geometry.height, '#fff1a1');
         fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#e1a942');
       } else if (ch === 'K') {
-        fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#ff7ec4');
-        if ((row + col) % 2 === 0) fb(ctx, px, py, halfWidth, halfHeight, '#ffe6f4');
-        if (col % 3 === 0) fb(ctx, px + halfWidth, py, halfWidth, halfHeight, '#ffa8d4');
-      } else if (ch === 'k') fb(ctx, px, py + halfHeight, geometry.width, halfHeight, '#c92e7d');
+        fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#34343c');
+        if (row === 15 && (col === 3 || col === 7 || col === 9)) {
+          block(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#fff8f1');
+        }
+      } else if (ch === 'k') fb(ctx, px, py + halfHeight, geometry.width, halfHeight, '#090a10');
       else if (ch === 'P') {
         fb(ctx, px, py + halfHeight, geometry.width, halfHeight, '#e7cfe1');
         if (col % 2) fb(ctx, px + halfWidth, py, halfWidth, halfHeight, '#ffb8df');

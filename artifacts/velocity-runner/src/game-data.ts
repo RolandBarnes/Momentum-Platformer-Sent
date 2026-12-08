@@ -91,9 +91,9 @@ export function boostHoldDurationMs(level: LevelDefinition, parcels: number): nu
   return Math.max(450, 1800 - parcelCount * 12);
 }
 
-export type ActRank = "S" | "A" | "B" | "C" | "D" | "E";
-export type ActScoreBreakdown = {
-  rank: ActRank;
+export type StageRank = "S" | "A" | "B" | "C" | "D" | "E";
+export type StageScoreBreakdown = {
+  rank: StageRank;
   total: number;
   timePoints: number;
   parcelPoints: number;
@@ -101,18 +101,18 @@ export type ActScoreBreakdown = {
   boostPoints: number;
 };
 
-export function calculateActScore(
+export function calculateStageScore(
   timeSeconds: number,
   parcelsAtFinish: number,
   railTricks: number,
   boostSeconds: number,
-): ActScoreBreakdown {
+): StageScoreBreakdown {
   const timePoints = Math.max(0, 5000 - Math.floor(Math.max(0, timeSeconds) * 20));
   const parcelPoints = Math.max(0, Math.floor(parcelsAtFinish)) * 40;
   const trickPoints = Math.max(0, Math.floor(railTricks)) * 300;
   const boostPoints = Math.max(0, Math.floor(boostSeconds * 100));
   const total = timePoints + parcelPoints + trickPoints + boostPoints;
-  const rank: ActRank = total >= 9500 ? "S"
+  const rank: StageRank = total >= 9500 ? "S"
     : total >= 8000 ? "A"
       : total >= 6500 ? "B"
         : total >= 5000 ? "C"
@@ -148,14 +148,12 @@ export type LevelDefinition = {
   hazards: Hazard[];
   springPads: number[];
   ramps: number[];
-  checkpoints: number[];
-  actSplitX: number;
+  checkpointX: number;
   finishX: number;
 };
 
 export type GameState = {
   levelIndex: number;
-  actIndex: 0 | 1;
   route: Route;
   x: number;
   y: number;
@@ -175,7 +173,7 @@ export type GameState = {
   boostDurationMs: number;
   railTricks: number;
   elapsed: number;
-  actElapsed: number;
+  stageElapsed: number;
   score: number;
   parcels: number;
   lifeProgress: number;
@@ -575,15 +573,8 @@ function buildLevel(seed: LevelSeed, number: number): LevelDefinition {
   const rails = buildRails(platforms, branches);
   const enemies = buildEnemies(platforms, seed.theme);
   const finishX = platforms[platforms.length - 1].end - 110;
-  const splitPlatform = platforms[Math.floor(platforms.length / 2)];
-  const actSplitX = Math.round(splitPlatform.start + (splitPlatform.end - splitPlatform.start) * 0.51);
-  const actOneCheckpointPlatform = platforms[Math.max(1, Math.floor(platforms.length * 0.25))];
-  const actTwoCheckpointPlatform = platforms[Math.min(platforms.length - 2, Math.floor(platforms.length * 0.75))];
-  // One checkpoint inside each act; the act handoff remains a separate marker.
-  const checkpoints = [
-    Math.round(actOneCheckpointPlatform.start + (actOneCheckpointPlatform.end - actOneCheckpointPlatform.start) * 0.51),
-    Math.round(actTwoCheckpointPlatform.start + (actTwoCheckpointPlatform.end - actTwoCheckpointPlatform.start) * 0.51),
-  ];
+  const checkpointPlatform = platforms[Math.floor(platforms.length * 0.52)];
+  const checkpointX = Math.round(checkpointPlatform.start + (checkpointPlatform.end - checkpointPlatform.start) * 0.51);
   // Place springs strictly on the flat exit [0.82..1.0] of platforms with index % 3 === 1.
   const springPads = platforms
     .filter((_, index) => index > 0 && index < platforms.length - 1 && index % 3 === 1)
@@ -624,27 +615,12 @@ function buildLevel(seed: LevelSeed, number: number): LevelDefinition {
     hazards: buildHazards(platforms, seed.hazardDensity, seed.hazardKind),
     springPads,
     ramps,
-    checkpoints,
-    actSplitX,
+    checkpointX,
     finishX,
   };
 }
 
 export const LEVELS = levelSeeds.map((seed, index) => buildLevel(seed, index + 1));
-export function actStartX(level: LevelDefinition, actIndex: 0 | 1): number {
-  return actIndex === 0 ? level.platforms[0].start + 92 : level.actSplitX;
-}
-export function actFinishX(level: LevelDefinition, actIndex: 0 | 1): number {
-  return actIndex === 0 ? level.actSplitX : level.finishX;
-}
-export function nextActPosition(
-  levelIndex: number,
-  actIndex: 0 | 1,
-  levelCount = LEVELS.length,
-): { levelIndex: number; actIndex: 0 | 1 } | null {
-  if (actIndex === 0) return { levelIndex, actIndex: 1 };
-  return levelIndex < levelCount - 1 ? { levelIndex: levelIndex + 1, actIndex: 0 } : null;
-}
 export const PLAYER_WIDTH = 34;
 export const PLAYER_HEIGHT = 56;
 export const ROLL_HEIGHT = 30;
@@ -657,18 +633,15 @@ export function createGame(
   elapsed = 0,
   lives = STARTING_LIVES,
   parcels = 0,
-  lifeProgress = 0,
-  actIndex: 0 | 1 = 0,
 ): GameState {
   const level = LEVELS[levelIndex];
-  lifeProgress = parcels;
-  const spawnX = actStartX(level, actIndex);
+  const lifeProgress = parcels;
+  const spawnX = level.platforms[0].start + 92;
   const spawnPlatform = level.platforms.find(platform =>
     !platform.route && spawnX >= platform.start && spawnX <= platform.end,
   ) ?? level.platforms[0];
   return {
     levelIndex,
-    actIndex,
     route: "main",
     x: spawnX,
     y: terrainHeight(spawnPlatform, spawnX) - PLAYER_HEIGHT,
@@ -688,25 +661,33 @@ export function createGame(
     boostDurationMs: 0,
     railTricks: 0,
     elapsed,
-    actElapsed: 0,
+    stageElapsed: 0,
     score,
     parcels,
     lifeProgress,
     lives,
-    coins: level.coins
-      .filter(([x]) => actIndex === 0 ? x < level.actSplitX : x >= level.actSplitX)
-      .map(([x, y]) => ({ x, y, taken: false })),
-    enemies: level.enemies
-      .filter(e => actIndex === 0 ? e.baseX < level.actSplitX : e.baseX >= level.actSplitX)
-      .map(e => ({ ...e, x: e.baseX, y: e.baseY, vx: 0, defeated: false })),
+    coins: level.coins.map(([x, y]) => ({ x, y, taken: false })),
+    enemies: level.enemies.map(e => ({ ...e, x: e.baseX, y: e.baseY, vx: 0, defeated: false })),
     droppedParcels: [],
     afterimages: [],
     callouts: [],
     camera: Math.max(0, spawnX - 250),
     cameraY: 0,
-    checkpoint: actIndex === 0 ? spawnX : level.actSplitX,
+    checkpoint: spawnX,
     invulnerable: 0,
     particles: [],
     lastFrame: 0,
   };
+}
+
+export function createNextStageGame(completedStage: GameState): GameState | null {
+  const nextLevelIndex = completedStage.levelIndex + 1;
+  if (nextLevelIndex >= LEVELS.length) return null;
+  return createGame(
+    nextLevelIndex,
+    completedStage.score,
+    completedStage.elapsed,
+    completedStage.lives,
+    0,
+  );
 }

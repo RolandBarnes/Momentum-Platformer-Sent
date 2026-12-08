@@ -1,4 +1,4 @@
-import { actFinishX, LEVELS, PLAYER_HEIGHT, terrainHeight, railHeight, type Platform, type Rail, type GameState, type LevelDefinition } from './game-data';
+import { LEVELS, PLAYER_HEIGHT, terrainHeight, railHeight, type Platform, type Rail, type GameState, type LevelDefinition } from './game-data';
 
 const W = 1000;
 const H = 560;
@@ -917,8 +917,8 @@ function drawParticles(ctx: CanvasRenderingContext2D, game: GameState) {
 }
 
 type Pose = 'stand' | 'runA' | 'runB' | 'jump' | 'roll' | 'trick';
-// 16-col sprite grid with rounded Precure-inspired chibi anatomy: a large head,
-// oversized two-tone eyes, tiny nose/mouth, tapered torso, and slim limbs.
+// 16-col sprite grid with a smaller head, compact waist, separated long limbs,
+// a flared skirt, tall skate boots, and expressive eyes, following the supplied fighter-sprite reference.
 // Keep the heroine and costume original: twin buns, jacket, crop top, skirt, and skates.
 // Top 2 rows sit above game.y so the buns stand proud while wheels stay at game.y + 56 (or + 30 crouched).
 const HEAD = [
@@ -947,6 +947,7 @@ const spriteRows: Record<Pose, string[]> = {
     '....WW...WW.....',
     '....WAW..WAW....',
     '...PPPP.PPPP....',
+    '....PP...PP.....',
     '...OGOG.OGOG....',
   ],
   runA: [
@@ -960,6 +961,7 @@ const spriteRows: Record<Pose, string[]> = {
     '..WW......WW....',
     '.WAW......WAW...',
     'PPPP.......PPPP.',
+    '..PP........PP..',
     'OGOG.......OGOG.',
   ],
   runB: [
@@ -973,6 +975,7 @@ const spriteRows: Record<Pose, string[]> = {
     '.....WW.WW......',
     '....WAW.WAW.....',
     '..PPPP...PPPP...',
+    '...PP.....PP....',
     '..OGOG...OGOG...',
   ],
   jump: [
@@ -994,6 +997,7 @@ const spriteRows: Record<Pose, string[]> = {
     '.....KkKkKkK....',
     '....WW.....WW...',
     '...WAWPPPP.PPPW.',
+    '...PP.....PP....',
     '.....OGOG..OGOG.',
     '................',
     '................',
@@ -1029,6 +1033,7 @@ const spriteRows: Record<Pose, string[]> = {
     '...KkKkKkKk.....',
     '...WAW.......WAW',
     '..PPPP....PPPP..',
+    '...PP....PP.....',
     '....OGOG.OGOG...',
     '................',
     '................',
@@ -1084,17 +1089,19 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
   const bob = running && Math.floor(now / 110) % 2 ? P : 0;
   const rows = spriteRows[pose];
   const headRows = pose === 'roll' ? 0 : 10;
-  const visualHeight = headRows * P * 1.16 + (rows.length - headRows) * P * (pose === 'roll' ? 1 : .9);
+  const headScaleY = pose === 'roll' ? 1 : .78;
+  const bodyScaleY = pose === 'roll' ? 1 : 1.1;
+  const visualHeight = headRows * P * headScaleY + (rows.length - headRows) * P * bodyScaleY;
   const top = pose === 'roll'
     ? game.y - 2 * P + P
     : game.y + PLAYER_HEIGHT - visualHeight + bob;
   const rowGeometry = (row: number) => {
     const head = row < headRows;
-    const scaleX = pose === 'roll' ? 1 : head ? 1.12 : .92;
-    const scaleY = pose === 'roll' ? 1 : head ? 1.16 : .9;
+    const scaleX = pose === 'roll' ? 1 : head ? 1 : .92;
+    const scaleY = head ? headScaleY : bodyScaleY;
     const rowTop = head
-      ? top + row * P * 1.16
-      : top + headRows * P * 1.16 + (row - headRows) * P * .9;
+      ? top + row * P * headScaleY
+      : top + headRows * P * headScaleY + (row - headRows) * P * bodyScaleY;
     return {
       left: centerX - (16 * P * scaleX) / 2,
       top: rowTop,
@@ -1229,12 +1236,12 @@ export function drawGameScene(ctx: CanvasRenderingContext2D, game: GameState, no
     const platform = findPlatform(level, hazard.x);
     if (platform) drawHazard(ctx, hazard.x, hazard.kind, terrainHeight(platform, hazard.x), game.camera, pal, now);
   }
-  for (const checkpointX of level.checkpoints) {
-    const platform = findPlatform(level, checkpointX);
-    const active = checkpointX === level.checkpoints[game.actIndex] && game.checkpoint >= checkpointX;
-    if (platform) drawCheckpoint(ctx, checkpointX, terrainHeight(platform, checkpointX), game.camera, pal, active);
+  const checkpointPlatform = findPlatform(level, level.checkpointX);
+  if (checkpointPlatform) {
+    drawCheckpoint(ctx, level.checkpointX, terrainHeight(checkpointPlatform, level.checkpointX), game.camera, pal,
+      game.checkpoint >= level.checkpointX);
   }
-  drawFinish(ctx, level, game.camera, pal, actFinishX(level, game.actIndex));
+  drawFinish(ctx, level, game.camera, pal, level.finishX);
   drawGargoyles(ctx, game, now);
   drawCoins(ctx, game, pal, now);
   drawParticles(ctx, game);

@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
-  actFinishX,
-  actStartX,
   boostHoldDurationMs,
   boostThreshold,
-  calculateActScore,
+  calculateStageScore,
   createGame as createLevelGame,
+  createNextStageGame,
   LEVELS,
-  nextActPosition,
   PARCELS_PER_LIFE,
   PLAYER_HEIGHT,
   PLAYER_WIDTH,
@@ -26,7 +24,7 @@ import { drawGameScene } from './game-art';
 type RunStatus = 'ready' | 'playing' | 'paused' | 'stage-clear' | 'gameover' | 'won';
 type Inputs = { left: boolean; right: boolean; jump: boolean; roll: boolean; trick: boolean };
 type RecordData = { bestTime: number | null; bestScore: number };
-type ActResult = ReturnType<typeof calculateActScore> & {
+type StageResult = ReturnType<typeof calculateStageScore> & {
   timeSeconds: number;
   parcelsAtFinish: number;
   railTricks: number;
@@ -636,8 +634,8 @@ function App() {
     progress: 0,
   });
   const [record, setRecord] = useState<RecordData>(readRecord);
-  const [actResult, setActResult] = useState<ActResult | null>(null);
-  const stageEntry = useRef({ score: 0, elapsed: 0, lives: STARTING_LIVES, parcels: 0, lifeProgress: 0 });
+  const [stageResult, setStageResult] = useState<StageResult | null>(null);
+  const stageEntry = useRef({ score: 0, elapsed: 0, lives: STARTING_LIVES });
 
   const changeStatus = useCallback((next: RunStatus) => {
     statusRef.current = next;
@@ -650,7 +648,7 @@ function App() {
     const threshold = boostThreshold(level, g.parcels);
     const boostHoldMs = boostHoldDurationMs(level, g.parcels);
     setHud({
-      time: g.actElapsed,
+      time: g.stageElapsed,
       score: g.score,
       parcels: g.parcels,
       lifeProgress: g.lifeProgress,
@@ -665,16 +663,16 @@ function App() {
       trickCombo: g.trickCombo,
       progress: progressOverride ?? Math.min(
         100,
-        ((g.x - actStartX(level, g.actIndex)) /
-          Math.max(1, actFinishX(level, g.actIndex) - actStartX(level, g.actIndex))) * 100,
+        ((g.x - (level.platforms[0].start + 92)) /
+          Math.max(1, level.finishX - (level.platforms[0].start + 92))) * 100,
       ),
     });
   }, []);
 
   const startRun = useCallback((levelIndex = 0) => {
-    stageEntry.current = { score: 0, elapsed: 0, lives: STARTING_LIVES, parcels: 0, lifeProgress: 0 };
-    setActResult(null);
-    const nextGame = createLevelGame(levelIndex, 0, 0, STARTING_LIVES, 0, 0);
+    stageEntry.current = { score: 0, elapsed: 0, lives: STARTING_LIVES };
+    setStageResult(null);
+    const nextGame = createLevelGame(levelIndex, 0, 0, STARTING_LIVES, 0);
     gameRef.current = nextGame;
     inputRef.current = { left: false, right: false, jump: false, roll: false, trick: false };
     syncHudFromGame(nextGame, 0);
@@ -683,25 +681,10 @@ function App() {
 
   const advanceStage = useCallback(() => {
     const completedStage = gameRef.current;
-    const nextAct = nextActPosition(completedStage.levelIndex, completedStage.actIndex);
-    if (!nextAct) return;
-    setActResult(null);
-    stageEntry.current = {
-      score: completedStage.score,
-      elapsed: completedStage.elapsed,
-      lives: completedStage.lives,
-      parcels: completedStage.parcels,
-      lifeProgress: completedStage.lifeProgress,
-    };
-    const nextGame = createLevelGame(
-      nextAct.levelIndex,
-      completedStage.score,
-      completedStage.elapsed,
-      completedStage.lives,
-      completedStage.parcels,
-      completedStage.lifeProgress,
-      nextAct.actIndex,
-    );
+    const nextGame = createNextStageGame(completedStage);
+    if (!nextGame) return;
+    setStageResult(null);
+    stageEntry.current = { score: nextGame.score, elapsed: nextGame.elapsed, lives: nextGame.lives };
     gameRef.current = nextGame;
     inputRef.current = { left: false, right: false, jump: false, roll: false, trick: false };
     syncHudFromGame(nextGame, 0);
@@ -714,14 +697,13 @@ function App() {
       return;
     }
     const entry = stageEntry.current;
-    setActResult(null);
+    setStageResult(null);
     const nextGame = createLevelGame(
       gameRef.current.levelIndex,
       entry.score,
       entry.elapsed,
       Math.max(1, entry.lives),
-      entry.parcels,
-      entry.lifeProgress,
+      0,
     );
     gameRef.current = nextGame;
     inputRef.current = { left: false, right: false, jump: false, roll: false, trick: false };
@@ -749,21 +731,21 @@ function App() {
   gameOverRef.current = triggerGameOver;
 
   const finishRun = useCallback((finalGame: GameState) => {
-    const score = calculateActScore(
-      finalGame.actElapsed,
+    const score = calculateStageScore(
+      finalGame.stageElapsed,
       finalGame.parcels,
       finalGame.railTricks,
       finalGame.boostDurationMs / 1000,
     );
-    setActResult({
+    setStageResult({
       ...score,
-      timeSeconds: finalGame.actElapsed,
+      timeSeconds: finalGame.stageElapsed,
       parcelsAtFinish: finalGame.parcels,
       railTricks: finalGame.railTricks,
       boostSeconds: finalGame.boostDurationMs / 1000,
     });
     syncHudFromGame(finalGame, 100);
-    if (finalGame.actIndex === 0 || finalGame.levelIndex < LEVELS.length - 1) {
+    if (finalGame.levelIndex < LEVELS.length - 1) {
       changeStatus('stage-clear');
       return;
     }
@@ -853,11 +835,11 @@ function App() {
 
       if (statusNow === 'playing') {
         const level = LEVELS[game.levelIndex];
-        const currentActFinish = actFinishX(level, game.actIndex);
+        const stageFinish = level.finishX;
         const dt = game.lastFrame === 0 ? 1 : Math.min(2.5, (now - game.lastFrame) / 16.67);
         game.lastFrame = now;
         game.elapsed += dt / 60;
-        game.actElapsed += dt / 60;
+        game.stageElapsed += dt / 60;
         game.invulnerable = Math.max(0, game.invulnerable - dt);
         game.trickTimer = Math.max(0, game.trickTimer - dt);
         game.trickCooldown = Math.max(0, game.trickCooldown - dt);
@@ -1200,15 +1182,14 @@ function App() {
             for (let i = 0; i < 6; i += 1) game.particles.push({ x: coin.x, y: coin.y, life: 1, color: i % 2 ? '#ffe38a' : '#fff5fb' });
           }
         }
-        const actCheckpoint = level.checkpoints[game.actIndex];
-        if (game.x >= actCheckpoint - 10) game.checkpoint = actCheckpoint;
+        if (game.x >= level.checkpointX - 10) game.checkpoint = level.checkpointX;
         game.particles = game.particles
           .map((particle) => ({ ...particle, x: particle.x - (particle.x > game.x ? 1 : -1) * .2, y: particle.y - 1.1, life: particle.life - .025 * dt }))
           .filter((particle) => particle.life > 0);
         game.callouts = game.callouts
           .map((c) => ({ ...c, y: c.y - .65 * dt, life: c.life - .022 * dt }))
           .filter((c) => c.life > 0);
-        game.camera = Math.max(0, Math.min(currentActFinish - WIDTH + 260, game.x - 250));
+        game.camera = Math.max(0, Math.min(stageFinish - WIDTH + 260, game.x - 250));
         if (game.y > HEIGHT + 340) {
           game.lives = Math.max(0, game.lives - 1);
           game.parcels = 0;
@@ -1229,8 +1210,8 @@ function App() {
             game.invulnerable = 75;
           }
         }
-        if (game.x >= currentActFinish) {
-          game.x = currentActFinish;
+        if (game.x >= stageFinish) {
+          game.x = stageFinish;
           finishRef.current(game);
         }
         if (now - lastHudAt > 80) {
@@ -1240,7 +1221,7 @@ function App() {
       } else {
         game.lastFrame = 0;
         const level = LEVELS[game.levelIndex];
-        game.camera = Math.max(0, Math.min(actFinishX(level, game.actIndex) - WIDTH + 260, game.x - 250));
+        game.camera = Math.max(0, Math.min(level.finishX - WIDTH + 260, game.x - 250));
       }
       const targetCameraY = game.y < 290
         ? Math.max(-210, game.y - 290)
@@ -1267,20 +1248,18 @@ function App() {
   const bestTimeLabel = record.bestTime === null ? '—' : formatTime(record.bestTime);
   const currentLevel = LEVELS[gameRef.current.levelIndex];
   const currentGame = gameRef.current;
-  const nextActLabel = currentGame.actIndex === 0
-    ? 'ACT 2'
-    : currentGame.levelIndex < LEVELS.length - 1
-      ? `STAGE ${currentGame.levelIndex + 2} · ACT 1`
-      : 'CAMPAIGN COMPLETE';
+  const nextStageLabel = currentGame.levelIndex < LEVELS.length - 1
+    ? `STAGE ${String(currentGame.levelIndex + 2).padStart(2, '0')} · ${LEVELS[currentGame.levelIndex + 1].title.toUpperCase()}`
+    : 'CAMPAIGN COMPLETE';
   const stateCopy = status === 'ready'
-    ? 'Skate 9 stages with 2 acts each and one checkpoint in every act. Hold your speed to charge Boost; Star Parcels shorten the charge and add to your act rank!'
+    ? 'Skate all 9 stages with one checkpoint each. Hold your speed to charge Boost; Star Parcels shorten the charge and add to your stage rank!'
     : status === 'paused'
       ? 'HOLD IT! YOUR RUN IS PAUSED RIGHT WHERE YOU LEFT OFF.'
       : status === 'gameover'
         ? 'OUT OF LIVES! RETRY TO RESTART THE CAMPAIGN AT STAGE 01 WITH 3 LIVES.'
         : status === 'stage-clear'
-          ? `ACT ${currentGame.actIndex + 1} CLEAR! NEXT: ${nextActLabel === 'ACT 2' ? `${currentLevel.title.toUpperCase()} · ACT 2` : nextActLabel}. YOUR LIVES AND STAR PARCELS CARRY OVER.`
-          : 'ALL 18 ACTS COMPLETE! ALL NINE STAGES AND BOTH ACTS CLEARED!';
+          ? `STAGE CLEAR! NEXT: ${nextStageLabel}. LIVES CARRY OVER; STAR PARCELS RESET AT THE NEXT STAGE.`
+          : 'ALL NINE STAGES COMPLETE!';
 
   return (
     <main className="runner-shell" data-testid="game-screen">
@@ -1290,7 +1269,7 @@ function App() {
             <div className="brand-mark" aria-hidden="true">★</div>
             <div>
               <div className="brand-name">STARLETTER EXPRESS</div>
-              <div className="brand-kicker" data-testid="status-level">STAGE {String(currentLevel.number).padStart(2, '0')} · ACT {currentGame.actIndex + 1}/2 · {currentLevel.title.toUpperCase()}</div>
+              <div className="brand-kicker" data-testid="status-level">STAGE {String(currentLevel.number).padStart(2, '0')} · {currentLevel.title.toUpperCase()}</div>
             </div>
           </div>
           <div className="top-note"><span className="live-dot" /> 32-BIT SKYWAY BATTLE EDITION</div>
@@ -1357,12 +1336,12 @@ function App() {
             <div className="state-screen" data-testid={`overlay-${status}`}>
               <div className="state-card">
                 <div className="sb-ribbon">
-                  <span>{status === 'gameover' ? 'KO · RETURN TO STAGE 01' : status === 'won' ? 'ALL CLEAR' : status === 'stage-clear' ? `STAGE ${String(currentLevel.number).padStart(2, '0')} · ACT ${currentGame.actIndex + 1} CLEAR` : status === 'paused' ? 'PAUSED' : 'STAGE 01 · ACT 1/2 READY'}</span>
+                  <span>{status === 'gameover' ? 'KO · RETURN TO STAGE 01' : status === 'won' ? 'ALL CLEAR' : status === 'stage-clear' ? `STAGE ${String(currentLevel.number).padStart(2, '0')} CLEAR` : status === 'paused' ? 'PAUSED' : 'STAGE 01 READY'}</span>
                   <span>♥×{hud.lives}</span>
                 </div>
                 {(status === 'won' || status === 'stage-clear') ? (
                   <>
-                    <h1 className="state-title">{status === 'won' ? <>STAR<br />CHAMPION!</> : <>ACT<br />CLEAR!</>}</h1>
+                    <h1 className="state-title">{status === 'won' ? <>STAR<br />CHAMPION!</> : <>STAGE<br />CLEAR!</>}</h1>
                     <p className="state-copy">{stateCopy}</p>
                     <div className="record-strip">
                       <span>TIME <strong>{formatTime(hud.time)}</strong></span>
@@ -1371,24 +1350,24 @@ function App() {
                       <span className="record-divider" />
                       <span>BEST <strong>{bestTimeLabel}</strong></span>
                     </div>
-                    {actResult && (
-                      <div className="rank-result" data-testid="act-rank-result">
-                        <div className={`rank-badge rank-${actResult.rank.toLowerCase()}`}>
-                          <span>RANK</span><strong data-testid="act-rank">{actResult.rank}</strong>
+                    {stageResult && (
+                      <div className="rank-result" data-testid="stage-rank-result">
+                        <div className={`rank-badge rank-${stageResult.rank.toLowerCase()}`}>
+                          <span>RANK</span><strong data-testid="stage-rank">{stageResult.rank}</strong>
                         </div>
                         <div className="rank-stats">
-                          <div><span>ACT SCORE</span><strong data-testid="act-score">{actResult.total.toLocaleString()}</strong></div>
-                          <div><span>TIME · {formatTime(actResult.timeSeconds)}</span><strong>+{actResult.timePoints.toLocaleString()}</strong></div>
-                          <div><span>PARCELS · {actResult.parcelsAtFinish}</span><strong>+{actResult.parcelPoints.toLocaleString()}</strong></div>
-                          <div><span>RAIL TRICKS · {actResult.railTricks}</span><strong>+{actResult.trickPoints.toLocaleString()}</strong></div>
-                          <div><span>BOOST · {actResult.boostSeconds.toFixed(1)}S</span><strong>+{actResult.boostPoints.toLocaleString()}</strong></div>
+                          <div><span>STAGE SCORE</span><strong data-testid="stage-score">{stageResult.total.toLocaleString()}</strong></div>
+                          <div><span>TIME · {formatTime(stageResult.timeSeconds)}</span><strong>+{stageResult.timePoints.toLocaleString()}</strong></div>
+                          <div><span>PARCELS · {stageResult.parcelsAtFinish}</span><strong>+{stageResult.parcelPoints.toLocaleString()}</strong></div>
+                          <div><span>RAIL TRICKS · {stageResult.railTricks}</span><strong>+{stageResult.trickPoints.toLocaleString()}</strong></div>
+                          <div><span>BOOST · {stageResult.boostSeconds.toFixed(1)}S</span><strong>+{stageResult.boostPoints.toLocaleString()}</strong></div>
                         </div>
                         <div className="rank-scale">S 9500+ · A 8000+ · B 6500+ · C 5000+ · D 3500+ · E</div>
                       </div>
                     )}
                     <div style={{ height: 16 }} />
                     <button type="button" className="primary-action" data-testid={status === 'won' ? 'button-retry' : 'button-next-stage'} onClick={status === 'won' ? () => startRun() : advanceStage}>
-                      <span>{status === 'won' ? 'PLAY AGAIN' : `NEXT: ${nextActLabel}`}</span><span className="action-arrow" aria-hidden="true">▶</span>
+                      <span>{status === 'won' ? 'PLAY AGAIN' : `NEXT: ${nextStageLabel}`}</span><span className="action-arrow" aria-hidden="true">▶</span>
                     </button>
                   </>
                 ) : status === 'gameover' ? (
@@ -1398,7 +1377,7 @@ function App() {
                     <div className="record-strip">
                       <span>SCORE <strong>{hud.score}</strong></span>
                       <span className="record-divider" />
-                      <span>STAGE <strong>{String(currentLevel.number).padStart(2, '0')}/{String(LEVELS.length).padStart(2, '0')} · ACT {currentGame.actIndex + 1}/2</strong></span>
+                      <span>STAGE <strong>{String(currentLevel.number).padStart(2, '0')}/{String(LEVELS.length).padStart(2, '0')}</strong></span>
                     </div>
                     <div style={{ height: 16 }} />
                     <button type="button" className="primary-action" data-testid="button-gameover-retry" onClick={retryStage}>
@@ -1444,7 +1423,7 @@ function App() {
             </div>
           )}
         </section>
-        <ol className="stage-map" aria-label="Nine stages, each with two acts">
+        <ol className="stage-map" aria-label="Nine stages">
           {LEVELS.map((level, index) => (
             <li key={level.number} className={index === gameRef.current.levelIndex ? 'stage-current' : index < gameRef.current.levelIndex || status === 'won' ? 'stage-complete' : ''} data-testid={`stage-${level.number}`}>
               <button
@@ -1454,7 +1433,7 @@ function App() {
                 disabled={status !== 'ready' && status !== 'won'}
                 aria-label={`Start at Stage ${String(level.number).padStart(2, '0')}: ${level.title}`}
               >
-                <b>STAGE {String(level.number).padStart(2, '0')}</b><span>{level.title} · 2 ACTS</span>
+                <b>STAGE {String(level.number).padStart(2, '0')}</b><span>{level.title}</span>
               </button>
             </li>
           ))}

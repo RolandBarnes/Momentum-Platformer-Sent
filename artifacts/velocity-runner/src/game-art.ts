@@ -938,13 +938,14 @@ const HEAD = [
 const spriteRows: Record<Pose, string[]> = {
   stand: [
     ...HEAD,
-    '..JJTTTTTTJJ....',
-    '..J.TTTTTT.J....',
-    '..AJ.TTTTTTJA...',
-    '...L.tTTt.L.....',
+    '.JJTTTTTTTTJJ...',
+    '.J.TTTSTTTT.J...',
+    '..AJ.TTTtTTJA...',
+    '...L.TTTT.L.....',
+    '...JSSSSSSJ.....',
+    '...JSSmSSSJ.....',
     '...WWWWWWWW.....',
     '...WAWtWWWW.....',
-    '....JJ...JJ.....',
     '....JJ...JJ.....',
     '...PPPP.PPPP....',
     '....PP...PP.....',
@@ -953,13 +954,14 @@ const spriteRows: Record<Pose, string[]> = {
   runA: [
     ...HEAD,
     'hHh.JTTTTTT.JJh.',
-    'J..STWWTTWWT..J.',
-    'SA..JTTTTTTJAS..',
+    'J..STTTSTTTT..J.',
+    'SA..JTTTtTTJAS..',
     '....LtTTt...L...',
+    '...JSSSSSSJ.....',
+    '...JSSmSSSJ.....',
     '...WWWWWWWW.....',
     '...WAWtWWWW.....',
     '..JJ......JJ....',
-    '.JJ.......JJ....',
     'PPPP.......PPPP.',
     '..PP........PP..',
     'OGOG.......OGOG.',
@@ -967,13 +969,14 @@ const spriteRows: Record<Pose, string[]> = {
   runB: [
     ...HEAD,
     '.Hh.JTTTTTT.JHh.',
-    '..JTTWWWWTTJ....',
-    '..AJTTTTTTJA....',
+    '..JTTTSTTTJ.....',
+    '..AJTTTtTTJA....',
     '..L.tTTt..LL....',
+    '...JSSSSSSJ.....',
+    '...JSSmSSSJ.....',
     '...WWWWWWWW.....',
     '...WAWtWWWW.....',
     '.....JJ.JJ......',
-    '....JJ.JJ.......',
     '..PPPP...PPPP...',
     '...PP.....PP....',
     '..OGOG...OGOG...',
@@ -990,17 +993,17 @@ const spriteRows: Record<Pose, string[]> = {
     'h..HhHSSSSSLSSHH',
     'h..HhH.SSSSS.HhH',
     '...Hh.JTTTJ.JHh.',
-    '...H.JTTTTTJJ.h.',
-    '.....TTWWTT.....',
+    '...H.JTTSTTJJ.h.',
+    '.....TTSTT......',
     '......LtTTt.....',
+    '.....JSSSSSSJ...',
+    '.....JSSmSSSJ...',
     '.....WWWWWW.....',
     '.....WAWtWW.....',
     '....JJ.....JJ...',
-    '...JJJ....JJJ...',
     '...PP.....PP....',
+    '.....PP..PP.....',
     '.....OGOG..OGOG.',
-    '................',
-    '................',
   ],
   roll: [
     '....dHHh..hHHd..',
@@ -1012,7 +1015,7 @@ const spriteRows: Record<Pose, string[]> = {
     '....JJTTTTJJSS..',
     '...AJTWWTJAAS...',
     '..WWAWWWWWWWWW..',
-    '.PPPPKk...kPPPP.',
+    '.PPPP......PPPP.',
     '.OGOG.......OGOG',
     '................',
   ],
@@ -1026,17 +1029,17 @@ const spriteRows: Record<Pose, string[]> = {
     '..dHHSSmSSSmSHh.',
     '..hHhSSSSSLSSHH.',
     '...H.JTTTTTTJ.h.',
-    '.....JTTWWTTJ...',
-    '.....AJTTTTJA...',
+    '.....JTTSTTJ....',
+    '.....AJTTtTJA...',
     '....L.tTTt.L....',
+    '....JSSSSSSJ....',
+    '....JSSmSSSJ....',
     '....WWWWWWWW....',
     '...WAWtWWWW.....',
     '...JJJ.......JJJ',
     '..PPPP....PPPP..',
     '...PP....PP.....',
     '....OGOG.OGOG...',
-    '................',
-    '................',
     '................',
     '................',
   ],
@@ -1046,13 +1049,13 @@ const spriteColors: Record<string, string> = {
   H: '#f5c762', h: '#fff4b5', d: '#d45b3f', S: '#f2b394', E: '#2a1d3d', e: '#7fe3ef',
   m: '#f47a9a', L: '#d9466e', T: '#ed398d', t: '#bd2868', W: '#fff9fc',
   J: '#e7a084', A: '#ffc6e7', B: '#242128', b: '#ffe15c',
-  K: '#fffefe', k: '#d3d8e0', X: '#f34f98', P: '#ffeef8', O: '#592c54', G: '#7ceef5',
+  X: '#f34f98', P: '#ffeef8', O: '#592c54', G: '#7ceef5',
 };
 
 const rimColors: Record<string, string> = {
   H: '#9c5d38', h: '#c98e3a', d: '#78372d', S: '#bd7560', T: '#a82268', t: '#75184a',
   J: '#bd7560', A: '#bd6999', B: '#111015', b: '#b98628',
-  K: '#c9cbd2', k: '#969ba6', X: '#9f235d', P: '#c978ad', O: '#261229', G: '#2a8fa8', W: '#d4b8cc',
+  X: '#9f235d', P: '#c978ad', O: '#261229', G: '#2a8fa8', W: '#d4b8cc',
   m: '#c4546e', L: '#9a2e4e',
 };
 
@@ -1065,13 +1068,13 @@ function stepBustSpring(now: number, game: GameState, running: boolean, pose: Po
   const stride = running
     ? Math.sin((now / 110) * Math.PI)
     : !game.onGround
-      ? Math.sin(now / 90) * .55
-      : pose === 'trick' ? Math.sin(now / 100) * .35 : 0;
-  const target = P * .65 * speed * stride;
+      ? Math.sin(now / 90) * .8
+      : pose === 'trick' ? Math.sin(now / 100) * .6 : 0;
+  const target = pose === 'roll' ? 0 : P * 1.15 * speed * stride;
   const dt = bustSpringTime === 0 ? 0 : Math.min(.05, Math.max(0, (now - bustSpringTime) / 1000));
   bustSpringTime = now;
-  const stiffness = 220;
-  const damping = 24;
+  const stiffness = 190;
+  const damping = 16;
   bustSpringVelocity += ((target - bustSpringOffset) * stiffness - bustSpringVelocity * damping) * dt;
   bustSpringOffset += bustSpringVelocity * dt;
   return bustSpringOffset;
@@ -1114,11 +1117,11 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
   while (visibleRows > 0 && ![...rows[visibleRows - 1]].some(ch => spriteColors[ch])) visibleRows -= 1;
   const headRows = pose === 'roll' ? 0 : pose === 'trick' ? 8 : 10;
   const hairRows = pose === 'roll' ? 0 : pose === 'trick' ? 3 : 4;
-  const upperBodyRows = pose === 'roll' ? 0 : 6;
+  const upperBodyRows = pose === 'roll' ? 0 : 8;
   const hairScaleY = pose === 'roll' ? 1 : .95;
   const faceScaleY = pose === 'roll' ? 1 : 1.08;
   const upperBodyScaleY = pose === 'roll' ? 1 : 1.2;
-  const legScaleY = pose === 'roll' ? 1 : pose === 'trick' ? 2.5 : 1.9;
+  const legScaleY = pose === 'roll' ? 1 : pose === 'trick' ? 2.7 : 1.9;
   const skateScaleY = pose === 'roll' ? 1 : 2;
   const faceRows = headRows - hairRows;
   const legRows = Math.max(0, visibleRows - headRows - upperBodyRows);
@@ -1182,10 +1185,10 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
       const px = geometry.left + col * geometry.width, py = geometry.top;
       block(ctx, px, py, geometry.width, geometry.height, color);
       const firstBustRow = pose === 'trick' ? 9 : 11;
-      const lastBustRow = pose === 'trick' ? 11 : 12;
+      const lastBustRow = pose === 'trick' ? 10 : 12;
       if (row >= firstBustRow && row <= lastBustRow && col >= 4 && col <= 11
-        && (ch === 'T' || ch === 't' || ch === 'W') && Math.abs(bustBounce) > F) {
-        // A small spring-driven overlay adds secondary motion without changing the hitbox.
+        && (ch === 'T' || ch === 't' || ch === 'S') && Math.abs(bustBounce) > F) {
+        // Spring-driven pink fabric and neckline pixels move without affecting the hitbox.
         fb(ctx, px, py + bustBounce, geometry.width, geometry.height, color);
       }
       const up = at(row - 1, col), dn = at(row + 1, col), lf = at(row, col - 1), rt = at(row, col + 1);
@@ -1221,12 +1224,6 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
       } else if (ch === 'b') {
         fb(ctx, px, py, geometry.width, geometry.height, '#fff1a1');
         fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#e1a942');
-      } else if (ch === 'K') {
-        fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#f8fbff');
-        if ((row + col) % 3 === 0) fb(ctx, px, py, halfWidth, halfHeight, '#ffffff');
-      } else if (ch === 'k') {
-        fb(ctx, px, py + halfHeight, geometry.width, halfHeight, '#71829c');
-        if (col % 2 === 0) fb(ctx, px, py, halfWidth, halfHeight, '#c9d5e3');
       } else if (ch === 'X') {
         fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#ff9ac8');
         if ((row + col) % 2 === 0) fb(ctx, px, py, halfWidth, halfHeight, '#ffd3e8');

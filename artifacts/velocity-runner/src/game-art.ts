@@ -939,10 +939,10 @@ const spriteRows: Record<Pose, string[]> = {
   stand: [
     ...HEAD,
     '.JJCCCCCCCCJJ...',
-    '.J.CCCSCCCC.J...',
-    '..AJ.CCCcCCJA...',
-    '...J.CCCC.J.....',
-    '...JSSSSSSJ.....',
+    '.JCCXXSSXXCCJ...',
+    '..AJccXSSXccJA..',
+    '...JccSSccJ.....',
+    '.JSSSSSSJ.......',
     '...uUUbBUUu.....',
     '...UUUUUUUU.....',
     '...uUUbBUUu.....',
@@ -954,7 +954,7 @@ const spriteRows: Record<Pose, string[]> = {
   runA: [
     ...HEAD,
     'hHh.JCCCCCC.JJh.',
-    'J..SCCCSCCCC..J.',
+    'J..SCCXXSSXXC.J.',
     'SA..JCCCcCCJAS..',
     '....J.CCCc..J...',
     '...JSSSSSSJ.....',
@@ -969,7 +969,7 @@ const spriteRows: Record<Pose, string[]> = {
   runB: [
     ...HEAD,
     '.Hh.JCCCCCC.JHh.',
-    '..JCCCSCCCJ.....',
+    '..JCCXSSXCCJ....',
     '..AJ.CCCcCCJA...',
     '..L.cCCc..LL....',
     '...JSSSSSSJ.....',
@@ -1049,8 +1049,8 @@ const spriteColors: Record<string, string> = {
   H: '#f5c762', h: '#fff4b5', d: '#d45b3f', S: '#f2b394', E: '#2a1d3d', e: '#7fe3ef',
   m: '#f47a9a', L: '#d9466e', T: '#ed398d', t: '#bd2868', W: '#fff9fc',
   J: '#e7a084', A: '#ffc6e7', B: '#242128', b: '#ffe15c',
-  C: '#f6b52e', c: '#d17a18', U: '#2b76c8', u: '#17447e',
-  X: '#f34f98', P: '#274b86', O: '#592c54', G: '#7ceef5',
+  C: '#f33d9b', c: '#b92470', X: '#ff9bd1', U: '#2b76c8', u: '#17447e',
+  P: '#274b86', O: '#592c54', G: '#7ceef5',
 };
 
 let bustSpringOffset = 0;
@@ -1132,8 +1132,9 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
     : game.y + PLAYER_HEIGHT - visualHeight + bob;
   const rowGeometry = (row: number) => {
     const head = row < headRows;
-    const scaleX = pose === 'roll' ? 1 : head ? .86 : .82;
     const upperBody = row >= headRows && row < headRows + upperBodyRows;
+    const chest = upperBody && row < headRows + 4;
+    const scaleX = pose === 'roll' ? 1 : head ? .86 : chest ? .9 : .82;
     const isSkate = pose !== 'roll' && row === skateRow;
     const scaleY = row < hairRows ? hairScaleY
       : head ? faceScaleY
@@ -1163,6 +1164,9 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
     ctx.scale(-1, 1);
   }
   // 32-bit-era pass: crisp full-pixel clusters and distinct gold, skin, and blue ramps.
+  const firstBustRow = pose === 'trick' ? 9 : 11;
+  const lastBustRow = pose === 'trick' ? 10 : 12;
+  const bustBouncePixels = Math.round(bustBounce / P) * P;
   for (let row = 0; row < rows.length; row += 1) {
     const line = rows[row];
     const geometry = rowGeometry(row);
@@ -1170,20 +1174,16 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
       const ch = line[col];
       const color = spriteColors[ch];
       if (!color) continue;
-      const px = geometry.left + col * geometry.width, py = geometry.top;
+      const isBustPixel = row >= firstBustRow && row <= lastBustRow && col >= 4 && col <= 11
+        && (ch === 'C' || ch === 'c' || ch === 'X' || ch === 'S');
+      const px = geometry.left + col * geometry.width;
+      const py = geometry.top + (isBustPixel ? bustBouncePixels : 0);
       block(ctx, px, py, geometry.width, geometry.height, color);
-      const firstBustRow = pose === 'trick' ? 9 : 11;
-      const lastBustRow = pose === 'trick' ? 10 : 12;
-      if (row >= firstBustRow && row <= lastBustRow && col >= 4 && col <= 11
-        && (ch === 'C' || ch === 'c' || ch === 'S') && Math.abs(bustBounce) > F) {
-        // Full-pixel spring motion keeps the gold top crisp and legible.
-        block(ctx, px, py + bustBounce, geometry.width, geometry.height, color);
-      }
     }
   }
   if (pose !== 'roll') {
     const bustRow = pose === 'trick' ? 9 : 11;
-    const bustTop = rowGeometry(bustRow).top + P * .4 + bustBounce;
+    const bustTop = rowGeometry(bustRow).top + bustBouncePixels;
     const cupOffset = P * 1.55;
     block(ctx, centerX - cupOffset - P / 2, bustTop, P, P, '#fff1a1');
     block(ctx, centerX + cupOffset - P / 2, bustTop, P, P, '#fff1a1');

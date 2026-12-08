@@ -1093,11 +1093,11 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
   const headRows = pose === 'roll' ? 0 : pose === 'trick' ? 8 : 10;
   const hairRows = pose === 'roll' ? 0 : pose === 'trick' ? 3 : 4;
   const upperBodyRows = pose === 'roll' ? 0 : 6;
-  const hairScaleY = pose === 'roll' ? 1 : .8;
-  const faceScaleY = pose === 'roll' ? 1 : .85;
-  const upperBodyScaleY = pose === 'roll' ? 1 : .92;
-  const legScaleY = pose === 'roll' ? 1 : pose === 'trick' ? 4 : 2.8;
-  const skateScaleY = pose === 'roll' ? 1 : 2.4;
+  const hairScaleY = pose === 'roll' ? 1 : .95;
+  const faceScaleY = pose === 'roll' ? 1 : 1.08;
+  const upperBodyScaleY = pose === 'roll' ? 1 : 1.2;
+  const legScaleY = pose === 'roll' ? 1 : pose === 'trick' ? 2.5 : 1.9;
+  const skateScaleY = pose === 'roll' ? 1 : 2;
   const faceRows = headRows - hairRows;
   const legRows = Math.max(0, visibleRows - headRows - upperBodyRows);
   const longLegRows = pose === 'roll' ? legRows : Math.max(0, legRows - 1);

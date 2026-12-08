@@ -21,14 +21,14 @@ The main character should be an original gyaru wearing roller skates with Sailor
 
 **How to apply:** Preserve gyaru streetwear, blonde twin space buns with hair ties, visible skates, a crop top, mini skirt, chunky belt, bracelets, and jacket across poses. Treat the named characters and films as broad inspiration, not exact character designs.
 
-“Rolling” means holding Down to crouch and carry momentum, with slope-driven physics reminiscent of Sonic Advance, not a spinball or repeated boost. Levels should have widely spaced vertical routes where upper routes are harder to reach and require uphill slope jumps, and spikes/springs appear only on flat land. Collectibles are Star Parcels (start with 3 lives, 1UP at 100, hitting a hazard drops 5 and loses all held parcels), stages include Sonic Advance 3–style grind rails with Sonic Rush–style button tricks, and Sonic Advance 2–style Boost Mode activates at a speed threshold that lowers as you hold more Star Parcels.
+“Rolling” means holding Down to crouch and carry momentum, with slope-driven physics reminiscent of Sonic Advance, not a spinball or repeated boost. Levels should have widely spaced vertical routes where upper routes are harder to reach and require uphill slope jumps, and spikes/springs appear only on flat land. Collectibles are Star Parcels (start with 3 lives, 1UP at 100, hitting a hazard drops 5 and loses all held parcels), stages include Sonic Advance 3–style grind rails with Sonic Rush–style button tricks, and Boost Mode requires maintaining its speed threshold for a timed charge. More Star Parcels lower the speed threshold and shorten the charge time.
 
 **Why:** The user explicitly specified these core Sonic-inspired mechanics and level rules.
 
-**How to apply:** Preserve held crouching, wide vertical route separation, slope-jump high paths, flat-land spikes/springs, Star Parcels + 3 lives + 5-parcel drop, grind rails + rail tricks, and parcel-scaled Boost Mode.
+**How to apply:** Preserve held crouching, wide vertical route separation, slope-jump high paths, flat-land spikes/springs, Star Parcels + 3 lives + 5-parcel drop, grind rails + rail tricks, and parcel-scaled sustained-speed Boost Mode.
 
-Each of the nine themed levels has exactly two acts and exactly one checkpoint, placed at the Act 1/Act 2 transition. Clearing Act 1 continues into Act 2 of that level; clearing Act 2 advances to the next themed level. Retrying after Game Over restarts the campaign at Level 1 with 3 lives.
+Each of the nine themed levels has exactly two acts and one checkpoint inside each act. The act handoff is separate from the checkpoints. The timer resets at the start of each act. Every act ends with an S/A/B/C/D/E rank using time, parcels held at the finish, rail tricks, and time spent in Boost Mode. Clearing Act 1 continues into Act 2 of that level; clearing Act 2 advances to the next themed level. Retrying after Game Over restarts the campaign at Level 1 with 3 lives.
 
-**Why:** The user explicitly requested two acts per level, one checkpoint per level, and a return to the first level after Game Over.
+**Why:** The user clarified that each act needs its own checkpoint, timer, and rank, and specified the four rank inputs. They also requested two acts per level and a return to the first level after Game Over.
 
-**How to apply:** Keep the checkpoint and act transition at the same point. Do not add extra checkpoint markers or act segments; keep the Game Over retry pointed at Level 1.
+**How to apply:** Keep exactly one checkpoint in each act, independent of the act handoff. Reset act-only time and scoring inputs on every act start; keep the Game Over retry pointed at Level 1.

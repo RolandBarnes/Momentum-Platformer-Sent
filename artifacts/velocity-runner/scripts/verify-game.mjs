@@ -14,14 +14,16 @@ const loopBody = ts.transpile(app.slice(start, end), { target: ts.ScriptTarget.E
 const step = new Function(
   'game', 'now', 'inputRef', 'finishRef', 'gameOverRef', 'LEVELS',
   'PLAYER_HEIGHT', 'PLAYER_WIDTH', 'ROLL_HEIGHT', 'PARCELS_PER_LIFE', 'WIDTH', 'HEIGHT',
-  'terrainHeight', 'terrainSlope', 'supportingPlatform', 'railHeight', 'railSlope', 'boostThreshold', 'actFinishX',
+  'terrainHeight', 'terrainSlope', 'supportingPlatform', 'railHeight', 'railSlope',
+  'boostThreshold', 'boostHoldDurationMs', 'actFinishX',
   loopBody,
 );
 const tick = (game, frame, inputs, levels = d.LEVELS, finish = () => {}, gameOver = () => {}) =>
   step(game, frame * 16.67, { current: { left: false, right: false, jump: false, roll: false, trick: false, ...inputs } },
     { current: finish }, { current: gameOver }, levels,
     d.PLAYER_HEIGHT, d.PLAYER_WIDTH, d.ROLL_HEIGHT, d.PARCELS_PER_LIFE, 1000, 560,
-     d.terrainHeight, d.terrainSlope, d.supportingPlatform, d.railHeight, d.railSlope, d.boostThreshold, d.actFinishX);
+     d.terrainHeight, d.terrainSlope, d.supportingPlatform, d.railHeight, d.railSlope,
+     d.boostThreshold, d.boostHoldDurationMs, d.actFinishX);
 const clean = structuredClone(d.LEVELS);
 for (const level of clean) { level.hazards = []; level.springPads = []; }
 
@@ -64,9 +66,12 @@ assert.equal(d.LEVELS[6].theme, 'airship-fortress');
 assert.ok(d.LEVELS[5].enemies.length >= 5, 'Levitated Ruin must have multiple gargoyles.');
 assert.equal(d.LEVELS.slice(0, 4).some(level => level.enemies.length > 0), false);
 for (const level of d.LEVELS) {
-  assert.equal(level.checkpoints.length, 1, `${level.title} must have exactly one checkpoint.`);
+  assert.equal(level.checkpoints.length, 2, `${level.title} must have one checkpoint per act.`);
   assert.ok(level.actSplitX > level.platforms[0].start && level.actSplitX < level.finishX);
-  assert.equal(d.actFinishX(level, 0), level.checkpoints[0], `${level.title} Act 1 must end at its checkpoint.`);
+  assert.ok(level.checkpoints[0] < level.actSplitX, `${level.title} Act 1 checkpoint must be before the act split.`);
+  assert.ok(level.checkpoints[1] > level.actSplitX && level.checkpoints[1] < level.finishX,
+    `${level.title} Act 2 checkpoint must be after the act split.`);
+  assert.equal(d.actFinishX(level, 0), level.actSplitX, `${level.title} Act 1 must end at the act split.`);
   assert.equal(d.actFinishX(level, 1), level.finishX, `${level.title} Act 2 must reach the level finish.`);
 }
 assert.deepEqual(d.nextActPosition(0, 0), { levelIndex: 0, actIndex: 1 });
@@ -79,9 +84,44 @@ for (let stage = 0; stage < d.LEVELS.length; stage++) {
   const actTwo = d.createGame(stage, 0, 0, 3, 0, 0, 1);
   assert.equal(actTwo.actIndex, 1);
   assert.equal(actTwo.x, level.actSplitX, `${level.title} Act 2 must begin at its checkpoint.`);
+  assert.equal(actTwo.checkpoint, level.actSplitX, 'Act 2 begins with its own start as the fallback respawn point.');
   assert.ok(actTwo.coins.every(coin => coin.x >= level.actSplitX), 'Act 2 must not respawn Act 1 parcels.');
 }
-console.log('PASS 9 levels with 2 acts each, one midpoint checkpoint, and campaign restart on Game Over');
+const checkpointLevels = structuredClone(d.LEVELS);
+for (const level of checkpointLevels) { level.hazards = []; level.springPads = []; }
+for (const actIndex of [0, 1]) {
+  const level = checkpointLevels[0];
+  game = d.createGame(0, 0, 0, 3, 0, 0, actIndex);
+  const checkpointX = level.checkpoints[actIndex];
+  const platform = level.platforms.find(p => !p.route && checkpointX >= p.start && checkpointX <= p.end);
+  assert.ok(platform, 'Each checkpoint must sit on a main-route platform.');
+  game.x = checkpointX - 15;
+  game.y = d.terrainHeight(platform, game.x) - d.PLAYER_HEIGHT;
+  game.vx = 5;
+  game.onGround = true;
+  tick(game, 1, { right: true }, checkpointLevels);
+  assert.equal(game.checkpoint, checkpointX, `Act ${actIndex + 1} must activate its own checkpoint.`);
+}
+const timedNextAct = d.createGame(0, 500, 45, 3, 20, 20, 1);
+assert.equal(timedNextAct.elapsed, 45, 'Campaign time should remain cumulative for the overall record.');
+assert.equal(timedNextAct.actElapsed, 0, 'The act timer must start from zero in every act.');
+assert.match(app, /time: g\.actElapsed/, 'The visible timer must use the per-act timer.');
+const gradeResults = [
+  d.calculateActScore(0, 100, 2, 0).rank,
+  d.calculateActScore(60, 100, 1, 0).rank,
+  d.calculateActScore(90, 100, 0, 0).rank,
+  d.calculateActScore(120, 60, 0, 0).rank,
+  d.calculateActScore(180, 55, 0, 0).rank,
+  d.calculateActScore(300, 0, 0, 0).rank,
+];
+assert.deepEqual(gradeResults, ['S', 'A', 'B', 'C', 'D', 'E']);
+const scoreBreakdown = d.calculateActScore(45, 25, 3, 8);
+assert.equal(scoreBreakdown.timePoints, 4100);
+assert.equal(scoreBreakdown.parcelPoints, 1000);
+assert.equal(scoreBreakdown.trickPoints, 900);
+assert.equal(scoreBreakdown.boostPoints, 800);
+assert.equal(scoreBreakdown.total, 6800, 'Act rank total must include all four requested inputs.');
+console.log('PASS 9 levels with 2 acts, one checkpoint and timer per act, and all six ranks');
 
 // Verify 3 starting lives, 100 Star Parcels = 1UP, and 5-parcel drop on hazard hit.
 game = d.createGame(0);
@@ -118,16 +158,44 @@ tick(game, 1, {}, d.LEVELS, () => {}, () => { isGameOver = true; });
 assert.equal(game.lives, 0);
 assert.equal(isGameOver, true, 'Losing the last life must trigger Game Over.');
 
-// Verify Boost Mode threshold decreases with more Star Parcels and activates Boost Mode.
+// Verify Boost Mode threshold and sustained-speed charge both scale with parcels.
 const t0 = d.boostThreshold(d.LEVELS[0], 0);
 const t50 = d.boostThreshold(d.LEVELS[0], 50);
 const t100 = d.boostThreshold(d.LEVELS[0], 100);
 assert.ok(t50 < t0 && t100 < t50, 'Boost threshold must lower as Star Parcels increase.');
+const hold0 = d.boostHoldDurationMs(d.LEVELS[0], 0);
+const hold50 = d.boostHoldDurationMs(d.LEVELS[0], 50);
+const hold100 = d.boostHoldDurationMs(d.LEVELS[0], 100);
+assert.ok(hold50 < hold0 && hold100 < hold50, 'More Star Parcels must shorten the sustained-speed charge.');
 game = d.createGame(0);
 game.parcels = 60;
-game.vx = d.boostThreshold(d.LEVELS[0], 60) + 0.5;
-tick(game, 1, { right: true }, clean);
-assert.equal(game.boostActive, true, 'Reaching the parcel-scaled speed threshold must activate Boost Mode.');
+const holdThreshold = d.boostThreshold(d.LEVELS[0], game.parcels) + 0.5;
+const safeX = game.x;
+const safePlatform = d.supportingPlatform(d.LEVELS[0], safeX, game.y + d.PLAYER_HEIGHT);
+for (let frame = 1; frame <= 18; frame++) {
+  game.x = safeX;
+  game.y = d.terrainHeight(safePlatform, safeX) - d.PLAYER_HEIGHT;
+  game.onGround = true;
+  game.vx = holdThreshold;
+  tick(game, frame, { right: true }, clean);
+}
+assert.equal(game.boostActive, false, 'A short burst over the speed threshold must not trigger Boost.');
+assert.ok(game.boostChargeMs > 0, 'Sustained speed should build visible charge.');
+game.vx = 0;
+game.x = safeX;
+game.y = d.terrainHeight(safePlatform, safeX) - d.PLAYER_HEIGHT;
+game.onGround = true;
+tick(game, 19, {}, clean);
+assert.equal(game.boostChargeMs, 0, 'Dropping below threshold must reset the charge.');
+for (let frame = 20; frame <= 95 && !game.boostActive; frame++) {
+  game.x = safeX;
+  game.y = d.terrainHeight(safePlatform, safeX) - d.PLAYER_HEIGHT;
+  game.onGround = true;
+  game.vx = holdThreshold;
+  tick(game, frame, { right: true }, clean);
+}
+assert.equal(game.boostActive, true, 'Maintaining the parcel-scaled threshold must eventually activate Boost.');
+assert.ok(game.boostDurationMs > 0, 'Time spent in Boost must be tracked for act scoring.');
 
 // Verify Sonic Advance 3–style grind rails and Sonic Rush–style rail tricks.
 const rail = d.LEVELS[0].rails[0];
@@ -144,6 +212,7 @@ const preTrickParcels = game.parcels;
 game.trickQueued = true;
 tick(game, 2, { right: true, trick: true }, clean);
 assert.equal(game.trickCombo, 1, 'Pressing Trick on a rail must execute a rail trick.');
+assert.equal(game.railTricks, 1, 'Each successful rail trick must count toward the act rank.');
 assert.ok(game.trickTimer > 0 && game.vx > preTrickSpeed && game.parcels >= preTrickParcels + 2,
   'Rail trick must animate, boost speed, and award Star Parcels.');
 console.log('PASS snowy stage 4, 3 lives, 100-parcel 1UP, 5-parcel drop, rails + tricks, and parcel-scaled Boost Mode');

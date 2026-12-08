@@ -86,6 +86,41 @@ export function boostThreshold(level: LevelDefinition, parcels: number): number 
   return Math.max(floor, base - Math.min(100, Math.max(0, parcels)) * 0.042);
 }
 
+export function boostHoldDurationMs(level: LevelDefinition, parcels: number): number {
+  const parcelCount = Math.min(100, Math.max(0, parcels));
+  return Math.max(450, 1800 - parcelCount * 12);
+}
+
+export type ActRank = "S" | "A" | "B" | "C" | "D" | "E";
+export type ActScoreBreakdown = {
+  rank: ActRank;
+  total: number;
+  timePoints: number;
+  parcelPoints: number;
+  trickPoints: number;
+  boostPoints: number;
+};
+
+export function calculateActScore(
+  timeSeconds: number,
+  parcelsAtFinish: number,
+  railTricks: number,
+  boostSeconds: number,
+): ActScoreBreakdown {
+  const timePoints = Math.max(0, 5000 - Math.floor(Math.max(0, timeSeconds) * 20));
+  const parcelPoints = Math.max(0, Math.floor(parcelsAtFinish)) * 40;
+  const trickPoints = Math.max(0, Math.floor(railTricks)) * 300;
+  const boostPoints = Math.max(0, Math.floor(boostSeconds * 100));
+  const total = timePoints + parcelPoints + trickPoints + boostPoints;
+  const rank: ActRank = total >= 9500 ? "S"
+    : total >= 8000 ? "A"
+      : total >= 6500 ? "B"
+        : total >= 5000 ? "C"
+          : total >= 3500 ? "D"
+            : "E";
+  return { rank, total, timePoints, parcelPoints, trickPoints, boostPoints };
+}
+
 export type Coin = { x: number; y: number; taken: boolean };
 export type DroppedParcel = { x: number; y: number; vx: number; vy: number; life: number; pickupDelay: number };
 export type Hazard = { x: number; kind: HazardKind };
@@ -136,7 +171,11 @@ export type GameState = {
   trickCombo: number;
   trickName: string;
   boostActive: boolean;
+  boostChargeMs: number;
+  boostDurationMs: number;
+  railTricks: number;
   elapsed: number;
+  actElapsed: number;
   score: number;
   parcels: number;
   lifeProgress: number;
@@ -534,8 +573,13 @@ function buildLevel(seed: LevelSeed, number: number): LevelDefinition {
   const finishX = platforms[platforms.length - 1].end - 110;
   const splitPlatform = platforms[Math.floor(platforms.length / 2)];
   const actSplitX = Math.round(splitPlatform.start + (splitPlatform.end - splitPlatform.start) * 0.51);
-  // Exactly one checkpoint per level: the Act 1 / Act 2 transition.
-  const checkpoints = [actSplitX];
+  const actOneCheckpointPlatform = platforms[Math.max(1, Math.floor(platforms.length * 0.25))];
+  const actTwoCheckpointPlatform = platforms[Math.min(platforms.length - 2, Math.floor(platforms.length * 0.75))];
+  // One checkpoint inside each act; the act handoff remains a separate marker.
+  const checkpoints = [
+    Math.round(actOneCheckpointPlatform.start + (actOneCheckpointPlatform.end - actOneCheckpointPlatform.start) * 0.51),
+    Math.round(actTwoCheckpointPlatform.start + (actTwoCheckpointPlatform.end - actTwoCheckpointPlatform.start) * 0.51),
+  ];
   // Place springs strictly on the flat exit [0.82..1.0] of platforms with index % 3 === 1.
   const springPads = platforms
     .filter((_, index) => index > 0 && index < platforms.length - 1 && index % 3 === 1)
@@ -635,7 +679,11 @@ export function createGame(
     trickCombo: 0,
     trickName: "",
     boostActive: false,
+    boostChargeMs: 0,
+    boostDurationMs: 0,
+    railTricks: 0,
     elapsed,
+    actElapsed: 0,
     score,
     parcels,
     lifeProgress,

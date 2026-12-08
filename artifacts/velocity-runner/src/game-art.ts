@@ -1206,7 +1206,7 @@ export function drawGameScene(ctx: CanvasRenderingContext2D, game: GameState, no
   }
   for (const checkpointX of level.checkpoints) {
     const platform = findPlatform(level, checkpointX);
-    const active = game.actIndex === 1 || game.checkpoint >= checkpointX;
+    const active = checkpointX === level.checkpoints[game.actIndex] && game.checkpoint >= checkpointX;
     if (platform) drawCheckpoint(ctx, checkpointX, terrainHeight(platform, checkpointX), game.camera, pal, active);
   }
   drawFinish(ctx, level, game.camera, pal, actFinishX(level, game.actIndex));

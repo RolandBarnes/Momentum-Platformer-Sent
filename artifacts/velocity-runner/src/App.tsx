@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import {
   actFinishX,
   actStartX,
+  boostHoldDurationMs,
   boostThreshold,
+  calculateActScore,
   createGame as createLevelGame,
   LEVELS,
   nextActPosition,
@@ -24,6 +26,12 @@ import { drawGameScene } from './game-art';
 type RunStatus = 'ready' | 'playing' | 'paused' | 'stage-clear' | 'gameover' | 'won';
 type Inputs = { left: boolean; right: boolean; jump: boolean; roll: boolean; trick: boolean };
 type RecordData = { bestTime: number | null; bestScore: number };
+type ActResult = ReturnType<typeof calculateActScore> & {
+  timeSeconds: number;
+  parcelsAtFinish: number;
+  railTricks: number;
+  boostSeconds: number;
+};
 
 const WIDTH = 1000;
 const HEIGHT = 560;
@@ -619,6 +627,8 @@ function App() {
     lives: STARTING_LIVES,
     speed: 0,
     boostPct: 0,
+    boostChargePct: 0,
+    boostHoldSeconds: 1.8,
     thresholdPct: 75,
     boostActive: false,
     onRail: false,
@@ -626,6 +636,7 @@ function App() {
     progress: 0,
   });
   const [record, setRecord] = useState<RecordData>(readRecord);
+  const [actResult, setActResult] = useState<ActResult | null>(null);
   const stageEntry = useRef({ score: 0, elapsed: 0, lives: STARTING_LIVES, parcels: 0, lifeProgress: 0 });
 
   const changeStatus = useCallback((next: RunStatus) => {
@@ -637,14 +648,17 @@ function App() {
     const level = LEVELS[g.levelIndex];
     const maxDisplaySpeed = level.speedLimit + 4.5;
     const threshold = boostThreshold(level, g.parcels);
+    const boostHoldMs = boostHoldDurationMs(level, g.parcels);
     setHud({
-      time: g.elapsed,
+      time: g.actElapsed,
       score: g.score,
       parcels: g.parcels,
       lifeProgress: g.lifeProgress,
       lives: g.lives,
       speed: Math.round(Math.abs(g.vx) * 10),
       boostPct: Math.min(100, Math.round((Math.abs(g.vx) / maxDisplaySpeed) * 100)),
+      boostChargePct: g.boostActive ? 100 : Math.min(100, Math.round((g.boostChargeMs / boostHoldMs) * 100)),
+      boostHoldSeconds: boostHoldMs / 1000,
       thresholdPct: Math.min(96, Math.max(20, Math.round((threshold / maxDisplaySpeed) * 100))),
       boostActive: g.boostActive,
       onRail: g.railId !== null,
@@ -659,6 +673,7 @@ function App() {
 
   const startRun = useCallback((levelIndex = 0) => {
     stageEntry.current = { score: 0, elapsed: 0, lives: STARTING_LIVES, parcels: 0, lifeProgress: 0 };
+    setActResult(null);
     const nextGame = createLevelGame(levelIndex, 0, 0, STARTING_LIVES, 0, 0);
     gameRef.current = nextGame;
     inputRef.current = { left: false, right: false, jump: false, roll: false, trick: false };
@@ -670,6 +685,7 @@ function App() {
     const completedStage = gameRef.current;
     const nextAct = nextActPosition(completedStage.levelIndex, completedStage.actIndex);
     if (!nextAct) return;
+    setActResult(null);
     stageEntry.current = {
       score: completedStage.score,
       elapsed: completedStage.elapsed,
@@ -698,6 +714,7 @@ function App() {
       return;
     }
     const entry = stageEntry.current;
+    setActResult(null);
     const nextGame = createLevelGame(
       gameRef.current.levelIndex,
       entry.score,
@@ -732,6 +749,19 @@ function App() {
   gameOverRef.current = triggerGameOver;
 
   const finishRun = useCallback((finalGame: GameState) => {
+    const score = calculateActScore(
+      finalGame.actElapsed,
+      finalGame.parcels,
+      finalGame.railTricks,
+      finalGame.boostDurationMs / 1000,
+    );
+    setActResult({
+      ...score,
+      timeSeconds: finalGame.actElapsed,
+      parcelsAtFinish: finalGame.parcels,
+      railTricks: finalGame.railTricks,
+      boostSeconds: finalGame.boostDurationMs / 1000,
+    });
     syncHudFromGame(finalGame, 100);
     if (finalGame.actIndex === 0 || finalGame.levelIndex < LEVELS.length - 1) {
       changeStatus('stage-clear');
@@ -827,6 +857,7 @@ function App() {
         const dt = game.lastFrame === 0 ? 1 : Math.min(2.5, (now - game.lastFrame) / 16.67);
         game.lastFrame = now;
         game.elapsed += dt / 60;
+        game.actElapsed += dt / 60;
         game.invulnerable = Math.max(0, game.invulnerable - dt);
         game.trickTimer = Math.max(0, game.trickTimer - dt);
         game.trickCooldown = Math.max(0, game.trickCooldown - dt);
@@ -847,16 +878,28 @@ function App() {
           }
         };
 
-        // Sonic Advance 2–style Boost Mode: activates once speed crosses the Star Parcel–scaled threshold.
+        // Boost requires holding the parcel-scaled speed threshold for a timed charge.
         const currentBoostThreshold = boostThreshold(level, game.parcels);
-        if (!game.boostActive && Math.abs(game.vx) >= currentBoostThreshold && Math.abs(game.vx) > 1) {
-          game.boostActive = true;
-          game.callouts.push({ text: 'BOOST!', x: game.x, y: game.y - 14, life: 1.1, color: '#42e8ff' });
-          for (let i = 0; i < 8; i += 1) {
-            game.particles.push({ x: game.x - i * 4, y: game.y + 24, life: 1, color: i % 2 ? '#42e8ff' : '#ffe45e' });
+        const currentBoostHoldMs = boostHoldDurationMs(level, game.parcels);
+        const speedHeld = Math.abs(game.vx) >= currentBoostThreshold && Math.abs(game.vx) > 1;
+        if (!game.boostActive) {
+          if (speedHeld) {
+            game.boostChargeMs = Math.min(currentBoostHoldMs, game.boostChargeMs + dt * 16.67);
+            if (game.boostChargeMs >= currentBoostHoldMs) {
+              game.boostActive = true;
+              game.boostChargeMs = 0;
+              game.callouts.push({ text: 'BOOST!', x: game.x, y: game.y - 14, life: 1.1, color: '#42e8ff' });
+              for (let i = 0; i < 8; i += 1) {
+                game.particles.push({ x: game.x - i * 4, y: game.y + 24, life: 1, color: i % 2 ? '#42e8ff' : '#ffe45e' });
+              }
+            }
+          } else {
+            game.boostChargeMs = 0;
           }
-        } else if (game.boostActive && Math.abs(game.vx) < currentBoostThreshold * .78) {
-          game.boostActive = false;
+        }
+        if (game.boostActive) {
+          game.boostDurationMs += dt * 16.67;
+          if (Math.abs(game.vx) < currentBoostThreshold * .78) game.boostActive = false;
         }
 
         const activeRail = game.railId !== null ? level.rails.find(r => r.id === game.railId) : undefined;
@@ -884,6 +927,7 @@ function App() {
             game.trickCooldown = 16;
             game.trickTimer = 22;
             game.trickCombo += 1;
+            game.railTricks += 1;
             const trickNames = ['STAR SPIN!', 'MOON FLIP!', 'GALAXY GRAB!', 'RIBBON TWIST!'];
             game.trickName = trickNames[(game.trickCombo - 1) % trickNames.length];
             game.vx += Math.sign(game.vx || 1) * 1.35;
@@ -1077,6 +1121,7 @@ function App() {
             game.y + playerHeight > ground - 22 && game.y < ground + 5;
         }))) {
           game.boostActive = false;
+          game.boostChargeMs = 0;
           game.railId = null;
           game.trickCombo = 0;
           if (game.parcels > 0) {
@@ -1155,9 +1200,8 @@ function App() {
             for (let i = 0; i < 6; i += 1) game.particles.push({ x: coin.x, y: coin.y, life: 1, color: i % 2 ? '#ffe38a' : '#fff5fb' });
           }
         }
-        for (const checkpoint of level.checkpoints) {
-          if (game.x >= checkpoint - 10) game.checkpoint = checkpoint;
-        }
+        const actCheckpoint = level.checkpoints[game.actIndex];
+        if (game.x >= actCheckpoint - 10) game.checkpoint = actCheckpoint;
         game.particles = game.particles
           .map((particle) => ({ ...particle, x: particle.x - (particle.x > game.x ? 1 : -1) * .2, y: particle.y - 1.1, life: particle.life - .025 * dt }))
           .filter((particle) => particle.life > 0);
@@ -1169,6 +1213,7 @@ function App() {
           game.lives = Math.max(0, game.lives - 1);
           game.parcels = 0;
           game.boostActive = false;
+          game.boostChargeMs = 0;
           game.railId = null;
           game.trickCombo = 0;
           if (game.lives <= 0) {
@@ -1228,7 +1273,7 @@ function App() {
       ? `LEVEL ${currentGame.levelIndex + 2} · ACT 1`
       : 'CAMPAIGN COMPLETE';
   const stateCopy = status === 'ready'
-    ? 'Skate 9 levels with 2 acts each. Every level has one checkpoint between its acts. Collect Star Parcels to lower your Boost threshold and earn a 1UP at 100!'
+    ? 'Skate 9 levels with 2 acts each and one checkpoint in every act. Hold your speed to charge Boost; Star Parcels shorten the charge and add to your act rank!'
     : status === 'paused'
       ? 'HOLD IT! YOUR RUN IS PAUSED RIGHT WHERE YOU LEFT OFF.'
       : status === 'gameover'
@@ -1278,6 +1323,12 @@ function App() {
                   <div className="boost-bar-fill" style={{ width: `${hud.boostPct}%` }} />
                   <div className="boost-threshold-mark" style={{ left: `${hud.thresholdPct}%` }} title="Boost threshold (lowers with Star Parcels)" />
                 </div>
+                <div className="boost-hold-line">
+                  <span>{hud.boostActive ? 'BOOST ACTIVE' : `HOLD ${hud.boostHoldSeconds.toFixed(1)}S`}</span>
+                  <div className="boost-hold-bar" role="progressbar" aria-label="Sustained speed charge" aria-valuemin={0} aria-valuemax={100} aria-valuenow={hud.boostChargePct}>
+                    <div className="boost-hold-fill" style={{ width: `${hud.boostChargePct}%` }} />
+                  </div>
+                </div>
               </div>
               <div className="hud-chip hud-timer" data-testid="status-timer">
                 <span className="hud-label">TIME</span>
@@ -1320,6 +1371,21 @@ function App() {
                       <span className="record-divider" />
                       <span>BEST <strong>{bestTimeLabel}</strong></span>
                     </div>
+                    {actResult && (
+                      <div className="rank-result" data-testid="act-rank-result">
+                        <div className={`rank-badge rank-${actResult.rank.toLowerCase()}`}>
+                          <span>RANK</span><strong data-testid="act-rank">{actResult.rank}</strong>
+                        </div>
+                        <div className="rank-stats">
+                          <div><span>ACT SCORE</span><strong data-testid="act-score">{actResult.total.toLocaleString()}</strong></div>
+                          <div><span>TIME · {formatTime(actResult.timeSeconds)}</span><strong>+{actResult.timePoints.toLocaleString()}</strong></div>
+                          <div><span>PARCELS · {actResult.parcelsAtFinish}</span><strong>+{actResult.parcelPoints.toLocaleString()}</strong></div>
+                          <div><span>RAIL TRICKS · {actResult.railTricks}</span><strong>+{actResult.trickPoints.toLocaleString()}</strong></div>
+                          <div><span>BOOST · {actResult.boostSeconds.toFixed(1)}S</span><strong>+{actResult.boostPoints.toLocaleString()}</strong></div>
+                        </div>
+                        <div className="rank-scale">S 9500+ · A 8000+ · B 6500+ · C 5000+ · D 3500+ · E</div>
+                      </div>
+                    )}
                     <div style={{ height: 16 }} />
                     <button type="button" className="primary-action" data-testid={status === 'won' ? 'button-retry' : 'button-next-stage'} onClick={status === 'won' ? () => startRun() : advanceStage}>
                       <span>{status === 'won' ? 'PLAY AGAIN' : `NEXT: ${nextActLabel}`}</span><span className="action-arrow" aria-hidden="true">▶</span>

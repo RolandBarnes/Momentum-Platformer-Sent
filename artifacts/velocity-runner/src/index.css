@@ -873,6 +873,29 @@ body {
   background: #ff4fa3;
   box-shadow: 0 0 0 1px #ffffff;
 }
+.boost-hold-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  color: #b9c8ee;
+  font: 7px 'Silkscreen', monospace;
+  letter-spacing: .03em;
+}
+.boost-hold-bar {
+  flex: 1;
+  height: 5px;
+  overflow: hidden;
+  background: #0d0b1e;
+  border: 1px solid #3c4b7a;
+}
+.boost-hold-fill {
+  height: 100%;
+  background: repeating-linear-gradient(90deg, #b78cff 0 5px, #ff4fa3 5px 7px);
+}
+.hud-boost.is-boosting .boost-hold-fill {
+  background: repeating-linear-gradient(90deg, #ffe047 0 5px, #3ce6ff 5px 7px);
+}
 .pause-button {
   width: 40px;
   height: 40px;
@@ -985,6 +1008,52 @@ body {
 }
 .record-strip strong { color: #ffe047; font-weight: 700; }
 .record-divider { background: #3c4b7a; }
+.rank-result {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 7px 10px;
+  margin-top: 10px;
+  padding: 8px;
+  color: #ffffff;
+  background: #111636;
+  border: 2px solid #3ce6ff;
+  box-shadow: 3px 3px 0 #0c091c;
+}
+.rank-badge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 62px;
+  color: #141029;
+  background: #3ce6ff;
+  border: 3px solid #141029;
+  box-shadow: 2px 2px 0 #ffe047;
+}
+.rank-badge span { font: 7px 'Silkscreen', monospace; }
+.rank-badge strong { font: 30px 'Press Start 2P', monospace; line-height: 1.2; }
+.rank-badge.rank-s { color: #141029; background: #ffe047; box-shadow: 2px 2px 0 #ff4fa3; }
+.rank-badge.rank-a { background: #3ce6ff; }
+.rank-badge.rank-b { background: #b78cff; }
+.rank-badge.rank-c { background: #80e6c4; }
+.rank-badge.rank-d { background: #ff9f43; }
+.rank-badge.rank-e { color: #ffffff; background: #9a527c; }
+.rank-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px 8px;
+  font: 7px 'Silkscreen', monospace;
+}
+.rank-stats > div { display: flex; justify-content: space-between; gap: 4px; color: #b9c8ee; }
+.rank-stats > div:first-child { grid-column: 1 / -1; padding-bottom: 4px; border-bottom: 1px solid #3c4b7a; color: #3ce6ff; }
+.rank-stats strong { color: #ffe047; white-space: nowrap; }
+.rank-scale {
+  grid-column: 1 / -1;
+  color: #9be8ff;
+  font: 6px 'Silkscreen', monospace;
+  text-align: center;
+  white-space: nowrap;
+}
 .stage-map { list-style: none; padding: 0; margin: 16px 0 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .stage-map li {
   border: 3px solid #141029;

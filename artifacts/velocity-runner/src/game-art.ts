@@ -948,8 +948,19 @@ const withArmPixels = (pixelsByRow: readonly number[][]) => PINK_TOP.map((row, r
   }
   return pixels.join('');
 });
-const RUN_TOP_A = withArmPixels([[], [1, 15], [1, 2, 13, 14], [2, 11, 12, 13], []]);
-const RUN_TOP_B = withArmPixels([[], [0, 1, 13, 15], [0, 1, 14, 15], [1, 2, 13, 14], []]);
+const withWristCuffs = (rows: string[], cuffsByRow: readonly number[][]) => rows.map((row, rowIndex) => {
+  const pixels = [...row];
+  for (const col of cuffsByRow[rowIndex] ?? []) pixels[col] = 'V';
+  return pixels.join('');
+});
+const RUN_TOP_A = withWristCuffs(
+  withArmPixels([[], [1, 15], [1, 2, 13, 14], [2, 11, 12, 13], []]),
+  [[], [], [], [2, 13], []],
+);
+const RUN_TOP_B = withWristCuffs(
+  withArmPixels([[], [0, 1, 13, 15], [0, 1, 14, 15], [1, 2, 13, 14], []]),
+  [[], [], [], [1, 14], []],
+);
 // Original genie-skater look: pink shell top, gold headpiece, bare midriff,
 // blue draped hip panels, white leg warmers, blonde hair, and skates.
 const spriteRows: Record<Pose, string[]> = {
@@ -1144,6 +1155,32 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
     ctx.scale(-1, 1);
   }
   // 32-bit-era pass: crisp full-pixel clusters and distinct gold, skin, and blue ramps.
+  const hasSpritePixel = (row: number, col: number) =>
+    row >= 0 && row < rows.length && col >= 0 && col < (rows[row]?.length ?? 0)
+    && Boolean(spriteColors[rows[row][col]]);
+  const outlineCells = new Map<string, { row: number; col: number }>();
+  for (let row = 0; row < rows.length; row += 1) {
+    for (let col = 0; col < rows[row].length; col += 1) {
+      if (!spriteColors[rows[row][col]]) continue;
+      for (let rowOffset = -1; rowOffset <= 1; rowOffset += 1) {
+        for (let colOffset = -1; colOffset <= 1; colOffset += 1) {
+          if (rowOffset === 0 && colOffset === 0) continue;
+          const outlineRow = row + rowOffset;
+          const outlineCol = col + colOffset;
+          if (hasSpritePixel(outlineRow, outlineCol)) continue;
+          outlineCells.set(`${outlineRow}:${outlineCol}`, {row: outlineRow, col: outlineCol});
+        }
+      }
+    }
+  }
+  for (const {row, col} of outlineCells.values()) {
+    const anchorRow = Math.max(0, Math.min(rows.length - 1, row));
+    const geometry = rowGeometry(anchorRow);
+    const y = row < 0 ? geometry.top - geometry.height
+      : row >= rows.length ? geometry.top + geometry.height
+        : rowGeometry(row).top;
+    block(ctx, geometry.left + col * geometry.width, y, geometry.width, geometry.height, '#21172f');
+  }
   for (let row = 0; row < rows.length; row += 1) {
     const line = rows[row];
     const geometry = rowGeometry(row);

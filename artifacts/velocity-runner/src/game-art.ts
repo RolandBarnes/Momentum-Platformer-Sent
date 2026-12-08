@@ -917,9 +917,9 @@ function drawParticles(ctx: CanvasRenderingContext2D, game: GameState) {
 }
 
 type Pose = 'stand' | 'runA' | 'runB' | 'jump' | 'roll' | 'trick';
-// 16-col sprite grid with a smaller head, compact waist, separated long limbs,
-// scrunched leg warmers, roller skates, and expressive eyes, following the supplied fighter-sprite reference.
-// Original Y2K pop-skater: blonde/red-accented hair, glossy pink crop top, metallic pants, and bold accessories.
+// 16-col sprite grid with a balanced head-to-leg ratio, fuller pink top,
+// scrunched leg warmers, roller skates, and expressive eyes.
+// Original Y2K pop-skater: blonde/red-accented hair, bow, crop top, wrap mini, and bold accessories.
 // Keep feet aligned to the standing/crouching hitbox baseline while the face and body use distinct vertical scales.
 const HEAD = [
   '...XXHh...hHHd..',
@@ -938,9 +938,9 @@ const HEAD = [
 const spriteRows: Record<Pose, string[]> = {
   stand: [
     ...HEAD,
-    '..JJ.TTTT.JJ....',
-    '..J..TWWT..J....',
-    '..AJ.TTTT.JA....',
+    '..JJTTTTTTJJ....',
+    '..J.TTTTTT.J....',
+    '..AJ.TTTTTTJA...',
     '...L.tTTt.L.....',
     '...WWWWWWWW.....',
     '...WAWtWWWW.....',
@@ -952,9 +952,9 @@ const spriteRows: Record<Pose, string[]> = {
   ],
   runA: [
     ...HEAD,
-    'hHh.JTTTT.JJh...',
-    'J..STWWTWWT..J..',
-    'SA..JTTTTJ..AS..',
+    'hHh.JTTTTTT.JJh.',
+    'J..STWWTTWWT..J.',
+    'SA..JTTTTTTJAS..',
     '....LtTTt...L...',
     '...WWWWWWWW.....',
     '...WAWtWWWW.....',
@@ -966,9 +966,9 @@ const spriteRows: Record<Pose, string[]> = {
   ],
   runB: [
     ...HEAD,
-    '.Hh.JTTTJ.JHh...',
-    '..JTWWTWWTJ.....',
-    '..AJ.TTTT.JA....',
+    '.Hh.JTTTTTT.JHh.',
+    '..JTTWWWWTTJ....',
+    '..AJTTTTTTJA....',
     '..L.tTTt..LL....',
     '...WWWWWWWW.....',
     '...WAWtWWWW.....',
@@ -990,8 +990,8 @@ const spriteRows: Record<Pose, string[]> = {
     'h..HhHSSSSSLSSHH',
     'h..HhH.SSSSS.HhH',
     '...Hh.JTTTJ.JHh.',
-    '...H..JTTTJJ..h.',
-    '......TWWTWT....',
+    '...H.JTTTTTJJ.h.',
+    '.....TTWWTT.....',
     '......LtTTt.....',
     '.....WWWWWW.....',
     '.....WAWtWW.....',
@@ -1025,9 +1025,9 @@ const spriteRows: Record<Pose, string[]> = {
     '..HHhSSEeSSEeHH.',
     '..dHHSSmSSSmSHh.',
     '..hHhSSSSSLSSHH.',
-    '...H..JTTTTJ..h.',
-    '.....JTTWWTJ....',
-    '.....AJTTTJA....',
+    '...H.JTTTTTTJ.h.',
+    '.....JTTWWTTJ...',
+    '.....AJTTTTJA...',
     '....L.tTTt.L....',
     '....WWWWWWWW....',
     '...WAWtWWWW.....',
@@ -1055,6 +1055,27 @@ const rimColors: Record<string, string> = {
   K: '#c9cbd2', k: '#969ba6', X: '#9f235d', P: '#c978ad', O: '#261229', G: '#2a8fa8', W: '#d4b8cc',
   m: '#c4546e', L: '#9a2e4e',
 };
+
+let bustSpringOffset = 0;
+let bustSpringVelocity = 0;
+let bustSpringTime = 0;
+
+function stepBustSpring(now: number, game: GameState, running: boolean, pose: Pose): number {
+  const speed = Math.min(1, Math.abs(game.vx) / 5);
+  const stride = running
+    ? Math.sin((now / 110) * Math.PI)
+    : !game.onGround
+      ? Math.sin(now / 90) * .55
+      : pose === 'trick' ? Math.sin(now / 100) * .35 : 0;
+  const target = P * .65 * speed * stride;
+  const dt = bustSpringTime === 0 ? 0 : Math.min(.05, Math.max(0, (now - bustSpringTime) / 1000));
+  bustSpringTime = now;
+  const stiffness = 220;
+  const damping = 24;
+  bustSpringVelocity += ((target - bustSpringOffset) * stiffness - bustSpringVelocity * damping) * dt;
+  bustSpringOffset += bustSpringVelocity * dt;
+  return bustSpringOffset;
+}
 
 function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, status: string) {
   // Sonic Advance 2–style Boost Mode cyan/magenta pixel afterimages.
@@ -1084,6 +1105,7 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
         : running
           ? (Math.floor(now / 110) % 2 ? 'runA' : 'runB')
           : 'stand';
+  const bustBounce = stepBustSpring(now, game, running, pose);
   const centerX = screenX(game.x, game.camera);
   const left = centerX - 25;
   const bob = running && Math.floor(now / 110) % 2 ? P : 0;
@@ -1159,6 +1181,13 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
       if (!color) continue;
       const px = geometry.left + col * geometry.width, py = geometry.top;
       block(ctx, px, py, geometry.width, geometry.height, color);
+      const firstBustRow = pose === 'trick' ? 9 : 11;
+      const lastBustRow = pose === 'trick' ? 11 : 12;
+      if (row >= firstBustRow && row <= lastBustRow && col >= 4 && col <= 11
+        && (ch === 'T' || ch === 't' || ch === 'W') && Math.abs(bustBounce) > F) {
+        // A small spring-driven overlay adds secondary motion without changing the hitbox.
+        fb(ctx, px, py + bustBounce, geometry.width, geometry.height, color);
+      }
       const up = at(row - 1, col), dn = at(row + 1, col), lf = at(row, col - 1), rt = at(row, col + 1);
       const rim = rimColors[ch] ?? '#3a2547';
       if (dn === '.') fb(ctx, px, py + halfHeight, geometry.width, halfHeight, rim);
@@ -1218,6 +1247,16 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
       else if (ch === 'G') { fb(ctx, px, py, halfWidth, halfHeight, '#c8ffec'); fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#2f9e80'); }
       else if (ch === 'Y') fb(ctx, px + halfWidth, py + halfHeight, halfWidth, halfHeight, '#fff6c0');
     }
+  }
+  if (pose !== 'roll') {
+    const bustRow = pose === 'trick' ? 9 : 11;
+    const bustTop = rowGeometry(bustRow).top + P * .4 + bustBounce;
+    const cupOffset = P * 1.55;
+    ctx.save();
+    ctx.globalAlpha = .9;
+    fb(ctx, centerX - cupOffset - F, bustTop, 2 * F, F, '#ffb2da');
+    fb(ctx, centerX + cupOffset - F, bustTop, 2 * F, F, '#ffb2da');
+    ctx.restore();
   }
   const spin = Math.floor(now / 80) % 2 === 0;
   if ((running || pose === 'roll') && spin) {

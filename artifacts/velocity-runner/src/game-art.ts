@@ -941,6 +941,15 @@ const PINK_TOP = [
   '...JccSSccJ.....',
   '.....JSSSSSSJ...',
 ];
+const withArmPixels = (pixelsByRow: readonly number[][]) => PINK_TOP.map((row, rowIndex) => {
+  const pixels = [...row];
+  for (const col of pixelsByRow[rowIndex] ?? []) {
+    if (pixels[col] === '.') pixels[col] = 'J';
+  }
+  return pixels.join('');
+});
+const RUN_TOP_A = withArmPixels([[], [1, 15], [1, 2, 13, 14], [2, 11, 12, 13], []]);
+const RUN_TOP_B = withArmPixels([[], [0, 1, 13, 15], [0, 1, 14, 15], [1, 2, 13, 14], []]);
 // Original genie-skater look: pink shell top, gold headpiece, bare midriff,
 // blue draped hip panels, white leg warmers, blonde hair, and skates.
 const spriteRows: Record<Pose, string[]> = {
@@ -958,7 +967,7 @@ const spriteRows: Record<Pose, string[]> = {
   // Alternating asymmetrical push-off and recovery stances keep the glide from reading as a squat.
   runA: [
     ...HEAD,
-    ...PINK_TOP,
+    ...RUN_TOP_A,
     '...uUUbBUUu.....',
     '..uUUbBUUu......',
     '.uUUbBUUu.......',
@@ -969,7 +978,7 @@ const spriteRows: Record<Pose, string[]> = {
   ],
   runB: [
     ...HEAD,
-    ...PINK_TOP,
+    ...RUN_TOP_B,
     '...uUUbBUUu.....',
     '....uUUbBUUu....',
     '.....uUUbBUUu...',
@@ -1046,27 +1055,6 @@ const spriteColors: Record<string, string> = {
   P: '#fff4fa', V: '#ef5a9e', O: '#592c54', G: '#7ceef5',
 };
 
-let bustSpringOffset = 0;
-let bustSpringVelocity = 0;
-let bustSpringTime = 0;
-
-function stepBustSpring(now: number, game: GameState, running: boolean, pose: Pose): number {
-  const speed = Math.min(1, Math.abs(game.vx) / 5);
-  const stride = running
-    ? Math.sin((now / 110) * Math.PI)
-    : !game.onGround
-      ? Math.sin(now / 90) * .8
-      : pose === 'trick' ? Math.sin(now / 100) * .6 : 0;
-  const target = pose === 'roll' ? 0 : P * 2.4 * speed * stride;
-  const dt = bustSpringTime === 0 ? 0 : Math.min(.05, Math.max(0, (now - bustSpringTime) / 1000));
-  bustSpringTime = now;
-  const stiffness = 190;
-  const damping = 16;
-  bustSpringVelocity += ((target - bustSpringOffset) * stiffness - bustSpringVelocity * damping) * dt;
-  bustSpringOffset += bustSpringVelocity * dt;
-  return bustSpringOffset;
-}
-
 function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, status: string) {
   // Sonic Advance 2–style Boost Mode cyan/magenta pixel afterimages.
   for (let i = 0; i < game.afterimages.length; i += 1) {
@@ -1095,7 +1083,6 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
         : running
           ? (Math.floor(now / 110) % 2 ? 'runA' : 'runB')
           : 'stand';
-  const bustBounce = stepBustSpring(now, game, running, pose);
   const centerX = screenX(game.x, game.camera);
   const left = centerX - 25;
   const bob = running && Math.floor(now / 110) % 2 ? P : 0;
@@ -1157,10 +1144,6 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
     ctx.scale(-1, 1);
   }
   // 32-bit-era pass: crisp full-pixel clusters and distinct gold, skin, and blue ramps.
-  const firstBustRow = pose === 'trick' ? 9 : 11;
-  const lastBustRow = pose === 'trick' ? 12 : 13;
-  const bustBouncePixels = Math.sign(bustBounce)
-    * Math.min(P, Math.round(Math.abs(bustBounce / P)) * P);
   for (let row = 0; row < rows.length; row += 1) {
     const line = rows[row];
     const geometry = rowGeometry(row);
@@ -1168,15 +1151,13 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
       const ch = line[col];
       const color = spriteColors[ch];
       if (!color) continue;
-      const isBustPixel = row >= firstBustRow && row <= lastBustRow && col >= 2 && col <= 13;
       const px = geometry.left + col * geometry.width;
-      const py = geometry.top + (isBustPixel ? bustBouncePixels : 0);
-      block(ctx, px, py, geometry.width, geometry.height, color);
+      block(ctx, px, geometry.top, geometry.width, geometry.height, color);
     }
   }
   if (pose !== 'roll') {
     const bustRow = pose === 'trick' ? 9 : 11;
-    const bustTop = rowGeometry(bustRow).top + bustBouncePixels;
+    const bustTop = rowGeometry(bustRow).top + P * .4;
     const cupOffset = P * 1.55;
     block(ctx, centerX - cupOffset - P / 2, bustTop, P, P, '#ffb2d7');
     block(ctx, centerX + cupOffset - P / 2, bustTop, P, P, '#ffb2d7');

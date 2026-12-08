@@ -954,12 +954,12 @@ const withWristCuffs = (rows: string[], cuffsByRow: readonly number[][]) => rows
   return pixels.join('');
 });
 const RUN_TOP_A = withWristCuffs(
-  withArmPixels([[], [1, 15], [1, 2, 13, 14], [2, 11, 12, 13], []]),
-  [[], [], [], [2, 13], []],
+  withArmPixels([[], [1, 15], [0, 15], [1, 2, 14], []]),
+  [[], [], [], [2, 14], []],
 );
 const RUN_TOP_B = withWristCuffs(
-  withArmPixels([[], [0, 1, 13, 15], [0, 1, 14, 15], [1, 2, 13, 14], []]),
-  [[], [], [], [1, 14], []],
+  withArmPixels([[], [1, 15], [1, 14], [0, 13, 14], []]),
+  [[], [], [], [0, 13], []],
 );
 // Original genie-skater look: pink shell top, gold headpiece, bare midriff,
 // blue draped hip panels, white leg warmers, blonde hair, and skates.

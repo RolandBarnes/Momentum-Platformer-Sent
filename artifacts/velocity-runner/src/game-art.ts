@@ -920,7 +920,7 @@ type Pose = 'stand' | 'runA' | 'runB' | 'jump' | 'roll' | 'trick';
 // 16-col sprite grid with a smaller head, compact waist, separated long limbs,
 // a flared skirt, tall skate boots, and expressive eyes, following the supplied fighter-sprite reference.
 // Keep the heroine and costume original: twin buns, jacket, crop top, skirt, and skates.
-// Top 2 rows sit above game.y so the buns stand proud while wheels stay at game.y + 56 (or + 30 crouched).
+// Keep feet aligned to the standing/crouching hitbox baseline while the face and body use distinct vertical scales.
 const HEAD = [
   '..dHHh....hHHd..',
   '.dHhHHd..dHHhHd.',
@@ -1090,27 +1090,37 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
   const rows = spriteRows[pose];
   const headRows = pose === 'roll' ? 0 : 10;
   const hairRows = pose === 'roll' ? 0 : 4;
-  const hairScaleY = pose === 'roll' ? 1 : .9;
-  const faceScaleY = 1;
-  const bodyScaleY = pose === 'roll' ? 1 : 1.1;
+  const upperBodyRows = pose === 'roll' ? 0 : 6;
+  const hairScaleY = pose === 'roll' ? 1 : .95;
+  const faceScaleY = pose === 'roll' ? 1 : 1.3;
+  const upperBodyScaleY = pose === 'roll' ? 1 : 1.25;
+  const legScaleY = pose === 'roll' ? 1 : 1.1;
   const faceRows = headRows - hairRows;
+  const legRows = rows.length - headRows - upperBodyRows;
   const visualHeight = hairRows * P * hairScaleY
     + faceRows * P * faceScaleY
-    + (rows.length - headRows) * P * bodyScaleY;
+    + upperBodyRows * P * upperBodyScaleY
+    + legRows * P * legScaleY;
   const top = pose === 'roll'
     ? game.y - 2 * P + P
     : game.y + PLAYER_HEIGHT - visualHeight + bob;
   const rowGeometry = (row: number) => {
     const head = row < headRows;
     const scaleX = pose === 'roll' ? 1 : head ? 1 : .92;
-    const scaleY = row < hairRows ? hairScaleY : head ? faceScaleY : bodyScaleY;
+    const upperBody = row >= headRows && row < headRows + upperBodyRows;
+    const scaleY = row < hairRows ? hairScaleY
+      : head ? faceScaleY
+        : upperBody ? upperBodyScaleY : legScaleY;
     const faceTop = top + hairRows * P * hairScaleY;
     const bodyTop = faceTop + faceRows * P * faceScaleY;
+    const legTop = bodyTop + upperBodyRows * P * upperBodyScaleY;
     const rowTop = row < hairRows
       ? top + row * P * hairScaleY
       : head
         ? faceTop + (row - hairRows) * P * faceScaleY
-        : bodyTop + (row - headRows) * P * bodyScaleY;
+        : upperBody
+          ? bodyTop + (row - headRows) * P * upperBodyScaleY
+          : legTop + (row - headRows - upperBodyRows) * P * legScaleY;
     return {
       left: centerX - (16 * P * scaleX) / 2,
       top: rowTop,

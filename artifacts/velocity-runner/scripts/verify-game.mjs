@@ -149,6 +149,9 @@ const firstHazard = d.LEVELS[0].hazards[0];
 const hazPlatform = d.LEVELS[0].platforms.find(p => !p.route && firstHazard.x >= p.start && firstHazard.x <= p.end);
 game.x = firstHazard.x;
 game.y = d.terrainHeight(hazPlatform, firstHazard.x) - d.PLAYER_HEIGHT;
+for (const coin of game.coins) {
+  if (Math.abs(coin.x - firstHazard.x) < 24) coin.taken = true;
+}
 tick(game, 1, {}, d.LEVELS);
 assert.equal(game.parcels, 0, 'Hitting a hazard must lose all Star Parcels.');
 assert.equal(game.lifeProgress, 0, 'Losing held Star Parcels must also reset extra-life progress.');
@@ -302,7 +305,7 @@ for (let stage = 0; stage < d.LEVELS.length; stage++) {
       const x = entry.start + entryLen * frac;
       if (d.terrainSlope(entry, x) >= -0.1) continue;
       game = d.createGame(stage);
-      game.x = x; game.y = d.terrainHeight(entry, x) - 56; game.vx = level.speedLimit + 1.5; game.jumpQueued = true;
+      game.x = x; game.y = d.terrainHeight(entry, x) - d.PLAYER_HEIGHT; game.vx = level.speedLimit + 1.5; game.jumpQueued = true;
       for (let frame = 1; frame < 95; frame++) {
         tick(game, frame, { right: true, jump: frame === 1 }, clean);
         if (game.onGround && game.route === 'upper') { reached = true; break; }
@@ -312,7 +315,7 @@ for (let stage = 0; stage < d.LEVELS.length; stage++) {
     reached = false;
     for (const speed of [3, 6, 8]) {
       game = d.createGame(stage);
-      game.x = entry.end - 35; game.y = d.terrainHeight(entry, game.x) - 56; game.vx = speed;
+      game.x = entry.end - 35; game.y = d.terrainHeight(entry, game.x) - d.PLAYER_HEIGHT; game.vx = speed;
       for (let frame = 1; frame < 120; frame++) {
         tick(game, frame, { right: true }, clean);
         if (game.onGround && game.route === 'lower') { reached = true; break; }
@@ -321,7 +324,7 @@ for (let stage = 0; stage < d.LEVELS.length; stage++) {
     }
     assert.ok(reached, `Stage ${stage + 1}, section ${section + 1}: lower route must catch a missed jump.`);
     game = d.createGame(stage);
-    game.x = lower.end - 65; game.y = d.terrainHeight(lower, game.x) - 56;
+    game.x = lower.end - 65; game.y = d.terrainHeight(lower, game.x) - d.PLAYER_HEIGHT;
     game.route = 'lower'; game.vx = 5; game.jumpQueued = true;
     let rejoined = false;
     for (let frame = 1; frame < 90; frame++) {
@@ -332,7 +335,7 @@ for (let stage = 0; stage < d.LEVELS.length; stage++) {
     const lastUpper = uppers[section * 2 + 1];
     game = d.createGame(stage);
     game.x = lastUpper.end - 25;
-    game.y = d.terrainHeight(lastUpper, game.x) - 56;
+    game.y = d.terrainHeight(lastUpper, game.x) - d.PLAYER_HEIGHT;
     game.route = 'upper'; game.vx = 6;
     rejoined = false;
     for (let frame = 1; frame < 100; frame++) {

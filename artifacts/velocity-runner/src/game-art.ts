@@ -1157,7 +1157,7 @@ function drawHero(ctx: CanvasRenderingContext2D, game: GameState, now: number, s
     ctx.scale(-1, 1);
   }
   // 32-bit-era pass: crisp full-pixel clusters and distinct gold, skin, and blue ramps.
-  const firstBustRow = pose === 'trick' ? 8 : 10;
+  const firstBustRow = pose === 'trick' ? 9 : 11;
   const lastBustRow = pose === 'trick' ? 12 : 13;
   const bustBouncePixels = Math.sign(bustBounce)
     * Math.min(P, Math.round(Math.abs(bustBounce / P)) * P);
